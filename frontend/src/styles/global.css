@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+/* Signature highlighter sweep animation (350ms, one-shot, respects reduced-motion) */
+@keyframes highlighter-sweep {
+  from {
+    transform: scaleX(0);
+    transform-origin: left center;
+  }
+  to {
+    transform: scaleX(1);
+    transform-origin: left center;
+  }
+}
+
+.citation-highlight-mark {
+  background-color: rgba(255, 226, 122, 0.45);
+  mix-blend-mode: multiply;
+  animation: highlighter-sweep 350ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .citation-highlight-mark {
+    animation: none;
+  }
+}
+
+.reading-prose {
+  font-family: var(--font-reading);
+  font-size: 16px;
+  line-height: 1.75;
+  max-width: 72ch;
+}
