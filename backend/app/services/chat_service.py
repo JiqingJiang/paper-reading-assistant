@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.adapters.llm.client import LLMClient
 from app.adapters.storage.local import LocalFileStorage
+from app.agent.graph import AgentRunner, decide_research_mode
 from app.answering.postprocess import parse_answer_sentences
 from app.answering.verifier import CitationVerifier, apply_strict_mode
 from app.config import Settings
@@ -232,16 +233,51 @@ class ChatService:
         ).all()
         history = [{"role": r.role, "content": r.content} for r in reversed(recent_rows)]
 
-        yield _sse_event("status", {"stage": "retrieving"})
+        yield _sse_event("status", {"stage": "routing"})
 
         paper_ids = self._resolve_scope_paper_ids(user_id, sess)
-        retrieval_res = self.retrieval.retrieve(
-            self.db,
-            user_id=user_id,
-            query=req.content,
-            paper_ids=paper_ids,
-            history=history,
-        )
+        requested_mode = req.mode or self.settings.agent_default_mode
+        plan = decide_research_mode(req.content, len(paper_ids), requested_mode)
+
+        agent_steps_dicts: list[dict[str, object]] = []
+        extra_obs: list[str] = []
+
+        if plan.mode == "agentic" and paper_ids:
+            yield _sse_event("status", {"stage": "planning"})
+            yield _sse_event(
+                "agent_plan",
+                {"mode": "agentic", "sub_questions": plan.sub_questions, "reason": plan.reason},
+            )
+            runner = AgentRunner(db=self.db, settings=self.settings, retrieval=self.retrieval)
+            emitted_steps: list[dict[str, object]] = []
+            agent_res = runner.run(
+                user_id=user_id,
+                question=req.content,
+                paper_ids=paper_ids,
+                requested_mode=requested_mode,
+                on_step=lambda st: emitted_steps.append(st.model_dump()),
+            )
+            for st_dict in emitted_steps:
+                yield _sse_event("agent_step", st_dict)
+            agent_steps_dicts = emitted_steps
+            extra_obs = agent_res.extra_observations
+            from app.domain.chunk import RetrievalResult
+
+            retrieval_res = RetrievalResult(
+                queries=agent_res.sub_questions,
+                evidences=agent_res.evidences,
+                max_score=agent_res.max_score,
+                route="general",
+            )
+        else:
+            yield _sse_event("status", {"stage": "retrieving"})
+            retrieval_res = self.retrieval.retrieve(
+                self.db,
+                user_id=user_id,
+                query=req.content,
+                paper_ids=paper_ids,
+                history=history,
+            )
 
         # Build evidence preview payload
         ev_preview = [
@@ -321,9 +357,11 @@ class ChatService:
             ev_lines.append(
                 f"[{ev.evidence_id}] ({ev.paper_short}, p.{ev.chunk.page_start + 1}, {sec})\n{ev.chunk.text}"
             )
+        extra_block = ("\n\n" + "\n".join(extra_obs)) if extra_obs else ""
         user_prompt = (
             "<EVIDENCE>\n"
             + "\n\n".join(ev_lines)
+            + extra_block
             + "\n</EVIDENCE>\n\n"
             + f"用户问题：{req.content}"
         )
@@ -428,7 +466,7 @@ class ChatService:
             session_id=sess.id,
             role="assistant",
             content=final_content,
-            agent_steps=[],
+            agent_steps=agent_steps_dicts,
             sentences=[s.model_dump() for s in sentences],
             citations=[c.model_dump() for c in citations],
             verdicts=[v.model_dump() for v in verdicts],
@@ -441,7 +479,8 @@ class ChatService:
             payload={
                 "query": req.content,
                 "queries": retrieval_res.queries,
-                "route": retrieval_res.route,
+                "route": plan.mode,
+                "agent_steps": agent_steps_dicts,
                 "max_score": retrieval_res.max_score,
                 "invalid_citation_count": invalid_cit_count,
                 "evidence_chunk_ids": [e.chunk.id for e in retrieval_res.evidences],

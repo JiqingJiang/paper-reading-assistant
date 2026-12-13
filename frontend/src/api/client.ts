@@ -12,6 +12,10 @@ export type ParsedBlock = components["schemas"]["Block"];
 export type ParseQuality = components["schemas"]["ParseQuality"];
 export type ChatSessionPublic = components["schemas"]["ChatSessionPublic"];
 export type ChatMessagePublic = components["schemas"]["ChatMessagePublic"];
+export type PaperCardPublic = components["schemas"]["PaperCardPublic"];
+export type CompareTablePublic = components["schemas"]["CompareTablePublic"];
+export type ReviewDraftPublic = components["schemas"]["ReviewDraftPublic"];
+export type NotePublic = components["schemas"]["NotePublic"];
 
 export interface CitationSpan {
   page: number;
@@ -223,6 +227,57 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ rating, comment, added_to_eval: rating === "citation_error" }),
     }),
+  getPaperCard: (paperId: string) => apiRequest<PaperCardPublic>(`/papers/${paperId}/card`),
+  regeneratePaperCard: (paperId: string) =>
+    apiRequest<PaperCardPublic>(`/papers/${paperId}/card/regenerate`, { method: "POST" }),
+  importPaper: (payload: { arxiv_id?: string; doi?: string }) =>
+    apiRequest<PaperSummary>("/papers/import", { method: "POST", body: JSON.stringify(payload) }),
+  listCompares: () => apiRequest<CompareTablePublic[]>("/compare"),
+  createCompare: (payload: { title: string; paper_ids: string[]; dimensions?: string[] }) =>
+    apiRequest<CompareTablePublic>("/compare", { method: "POST", body: JSON.stringify(payload) }),
+  updateCompareCell: (compareId: string, payload: { paper_id: string; dimension: string; value: string }) =>
+    apiRequest<CompareTablePublic>(`/compare/${compareId}/cells`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  regenerateCompareCell: (compareId: string, payload: { paper_id: string; dimension: string }) =>
+    apiRequest<CompareTablePublic>(`/compare/${compareId}/cells/regenerate`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listReviews: () => apiRequest<ReviewDraftPublic[]>("/reviews"),
+  createReview: (payload: { topic: string; paper_ids?: string[]; collection_id?: string; citation_style?: "gbt7714" | "apa" }) =>
+    apiRequest<ReviewDraftPublic>("/reviews", { method: "POST", body: JSON.stringify(payload) }),
+  updateReviewOutline: (reviewId: string, outline: Array<Record<string, unknown>>, citationStyle?: "gbt7714" | "apa") =>
+    apiRequest<ReviewDraftPublic>(`/reviews/${reviewId}/outline`, {
+      method: "PUT",
+      body: JSON.stringify({ outline, citation_style: citationStyle }),
+    }),
+  generateReviewDraft: (reviewId: string) =>
+    apiRequest<ReviewDraftPublic>(`/reviews/${reviewId}/draft`, { method: "POST" }),
+  listNotes: (params?: { paper_id?: string; q?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.paper_id) qs.set("paper_id", params.paper_id);
+    if (params?.q) qs.set("q", params.q);
+    return apiRequest<NotePublic[]>(`/notes${qs.toString() ? `?${qs.toString()}` : ""}`);
+  },
+  createNote: (payload: { paper_id?: string; source_type?: string; content_md: string; tags?: string[] }) =>
+    apiRequest<NotePublic>("/notes", { method: "POST", body: JSON.stringify(payload) }),
+  deleteNote: (noteId: string) => apiRequest<void>(`/notes/${noteId}`, { method: "DELETE" }),
+  downloadAuthedFile: async (path: string, filename: string) => {
+    const token = useAuthStore.getState().accessToken;
+    const headers = new Headers();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    const res = await fetch(`/api${path}`, { headers, credentials: "include" });
+    if (!res.ok) throw new Error("导出失败");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
   streamChatMessage: async (
     sessionId: string,
     payload: {

@@ -8,6 +8,10 @@ import { LoginPage } from "@/pages/LoginPage";
 import { LibraryPage } from "@/pages/LibraryPage";
 import { CollectionPage } from "@/pages/CollectionPage";
 import { ReaderPage } from "@/pages/ReaderPage";
+import { ChatPage } from "@/pages/ChatPage";
+import { ComparePage } from "@/pages/ComparePage";
+import { ReviewPage } from "@/pages/ReviewPage";
+import { NotesPage } from "@/pages/NotesPage";
 import { PlaceholderPage } from "@/pages/PlaceholderPage";
 
 const queryClient = new QueryClient({
@@ -60,42 +64,10 @@ export function App() {
             <Route path="/library" element={<LibraryPage />} />
             <Route path="/collections/:id" element={<CollectionPage />} />
             <Route path="/papers/:id" element={<ReaderPage />} />
-            <Route
-              path="/chat"
-              element={
-                <PlaceholderPage
-                  title="跨篇对话"
-                  description="将在 M3/M4 落地带引用流式问答与深度研究时间线。"
-                />
-              }
-            />
-            <Route
-              path="/compare"
-              element={
-                <PlaceholderPage
-                  title="多篇对比表"
-                  description="将在 M4 落地按维度逐格提取与导出。"
-                />
-              }
-            />
-            <Route
-              path="/reviews"
-              element={
-                <PlaceholderPage
-                  title="综述草稿"
-                  description="将在 M4 落地提纲确认与参考文献格式化导出。"
-                />
-              }
-            />
-            <Route
-              path="/notes"
-              element={
-                <PlaceholderPage
-                  title="研究笔记"
-                  description="将在 M4 落地引用溯源笔记与 Markdown 导出。"
-                />
-              }
-            />
+            <Route path="/chat" element={<ChatPage />} />
+            <Route path="/compare" element={<ComparePage />} />
+            <Route path="/reviews" element={<ReviewPage />} />
+            <Route path="/notes" element={<NotesPage />} />
             <Route
               path="/admin/evals"
               element={
