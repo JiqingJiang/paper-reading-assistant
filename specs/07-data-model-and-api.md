@@ -34,8 +34,8 @@ erDiagram
 | `embedding_cache` | key(sha256), model, vector(BLOB/bytea) | |
 | `references_` | id, paper_id, seq, raw_text, parsed(JSON：authors/title/year/venue/doi) | 表名避开 SQL 关键字 |
 | `paper_cards` | paper_id, content(JSON，含引用), status, prompt_version | 速读卡 |
-| `chat_sessions` | id, user_id, title, scope_type(`paper`/`collection`/`custom`/`library`), scope_ids(JSON), settings(JSON：strict/allow_general_knowledge) | |
-| `chat_messages` | id, session_id, role(`user`/`assistant`), content, sentences(JSON), citations(JSON), verdicts(JSON), status(`complete`/`interrupted`/`refused`/`error`), usage(JSON) | |
+| `chat_sessions` | id, user_id, title, scope_type(`paper`/`collection`/`custom`/`library`), scope_ids(JSON), settings(JSON：mode[`auto`/`fast`/`agentic`], strict, allow_general_knowledge) | |
+| `chat_messages` | id, session_id, role(`user`/`assistant`), content, agent_steps(JSON), sentences(JSON), citations(JSON), verdicts(JSON), status(`complete`/`interrupted`/`refused`/`error`), usage(JSON) | |
 | `qa_traces` | id, message_id, payload(JSON，见 05 §7), prompt_version, model, latency_ms | 大字段 |
 | `feedback` | id, message_id, user_id, rating(`up`/`down`/`citation_error`), comment, added_to_eval(bool) | |
 | `comparison_tables` | id, user_id, title, paper_ids(JSON), dimensions(JSON), cells(JSON), summary, status | |

@@ -10,8 +10,8 @@
 | **M1** | 工程骨架、账号与文献库 | 后端分层骨架、架构门禁测试、SQLite/PG 迁移、JWT 认证、PDF 上传与去重、DB 任务队列、前端登录与文献库表格页、CI | FR-01, 02, 03(P0), 04(骨架), 31(env) | `v0.2.0-m1-foundation` |
 | **M2** | 复杂 PDF 解析引擎与可视化 | MinerU `pipeline` 适配器 + 统一文档模型 + P1–P8/P10/P13/P14 后处理 + 质量报告 + 阅读器 PDF 预览 + 版面框叠加 + 结构化解析面板 | FR-04, 05, 06, 07 | `v0.3.0-m2-parsing` |
 | **M3** | 结构感知索引、检索与带引用单篇问答（MVP） | 结构感知切块 + 上下文标题 + Qdrant 混合检索 + bge-reranker + 跨语言查询扩展 + 带引用流式生成 + 引用精确高亮定位 + 引用核验 + 拒答 + 单篇阅读器问答闭环 | FR-10, 12, 13, 14, 16 | `v0.4.0-m3-mvp-qa` |
-| **M4** | 跨篇问答与研究工作流 | 跨篇问答（论文配额）+ 表格数值工具 + 选中即问 + 速读卡 + 多篇对比表（含导出）+ 综述草稿（GB/T 7714 & APA + docx）+ 笔记 + arXiv/DOI 导入 + 反馈 | FR-03(P1), 11, 15, 17, 20, 21, 22, 23, 33 | `v0.5.0-m4-workflows` |
-| **M5** | 评测体系、消融实验与评测台 | 评测运行器（CLI + `--gate`）+ 数据集下载/构建脚本 + 裁判校准 + 全量基线报告 + 5 组核心消融实验报告 + 网页评测台 + 后台用量/配额/模型配置 | FR-30, 31(UI), 32 | `v0.6.0-m5-evals` |
+| **M4** | Agentic 研究引擎、跨篇问答与工作流 | LangGraph 自适应研究 Agent（6 工具 + 自反思 + 护栏 + 时间线）+ 跨篇问答（论文配额）+ 选中即问 + 速读卡 + 多篇对比表（含导出）+ 综述草稿（Human-in-the-Loop + GB/T 7714 & APA + docx）+ 笔记 + arXiv/DOI 导入 + 反馈 | FR-03(P1), 11, 15, 17, 18, 20, 21, 22, 23, 33 | `v0.5.0-m4-agentic-workflows` |
+| **M5** | 五层评测体系、消融实验与评测台 | 评测运行器（CLI + `--gate`）+ 数据集下载/构建脚本（含 `multihop_qa60`）+ 裁判校准 + 全量基线报告 + 核心消融实验报告（含 `E-A1` RAG vs Agentic RAG）+ 网页评测台 + 后台用量/配额/模型配置 | FR-30, 31(UI), 32 | `v0.6.0-m5-evals` |
 | **M6** | 跨平台一键启动、Docker 部署与生产硬化 | Windows/macOS 一键启动脚本与 preflight + Docker Compose（含 GPU 覆盖与备份恢复脚本）+ 压测报告 + 安全测试 + 完整视觉与无障碍验收 | 10-NFR 全部 | `v1.0.0` |
 
 ---
@@ -47,21 +47,23 @@
 - [ ] `qa_traces` 完整记录每次问答链路。
 - [ ] Playwright E2E：打开论文 → 提问 → 等待流式回答与核验 → 点击引用角标 → PDF 跳转并出现高亮。
 
-### M4 · 跨篇问答与研究工作流
+### M4 · Agentic 研究引擎、跨篇问答与研究工作流
+- [ ] LangGraph 状态图（`app/agent/`）落地，不泄漏 LangGraph 类型到外部（`test_architecture_rules.py` 校验）；简单问题走 Fast RAG，多跳/计算问题进 Agentic Loop。
+- [ ] 6 个学术工具（`search_papers / read_section / table_query / python_calc / inspect_figure / lookup_external_ref`）与 AST 安全计算校验、步数/Token/超时护栏、租户隔离单测全部通过。
+- [ ] 前端支持 `自动 / 快速 / 深度研究` 模式切换，SSE `agent_plan` / `agent_step` 实时渲染可折叠研究过程时间线。
 - [ ] 跨篇问答按论文配额分配上下文，引用显示论文短名，右侧来源面板支持切换论文预览。
-- [ ] 表格数值工具（`list_tables / get_table / lookup / rank / diff`）上线，数值比较题不靠 LLM 心算。
 - [ ] PDF 划选文字触发"解释 / 翻译 / 找相关论述 / 存为笔记"。
 - [ ] 速读卡自动生成（可关闭），论文未提及局限时明确输出"论文未明确说明"。
 - [ ] 多篇对比表（SSE 逐格填充、单格重生成、手动编辑、Markdown/CSV/Excel 导出）全部可用。
-- [ ] 综述草稿三步流程（提纲编辑 → 逐节生成 → 参考文献表），GB/T 7714-2015 与 APA 7 单测 ≥ 12 条用例，Word/Markdown 导出正常，合规提示醒目。
+- [ ] 综述草稿三步流程（LangGraph Checkpoint 支持提纲确认中断点 → 逐节生成 → 参考文献表），GB/T 7714-2015 与 APA 7 单测 ≥ 12 条用例，Word/Markdown 导出正常，合规提示醒目。
 - [ ] 笔记 CRUD + 引用恢复 + 导出；arXiv ID / DOI 导入可用；用户反馈入库。
 
-### M5 · 评测体系、消融实验与评测台
-- [ ] 所有数据集（`09-evaluation.md §2`）具备下载/构建脚本与 `DATASET_CARD.md`，`evals/ANNOTATION_GUIDE.md` 完备。
+### M5 · 五层评测体系、消融实验与评测台
+- [ ] 所有数据集（`09-evaluation.md §2`，含 `multihop_qa60`）具备下载/构建脚本与 `DATASET_CARD.md`，`evals/ANNOTATION_GUIDE.md` 完备。
 - [ ] CLI 评测运行器（`run / ablation / compare / --gate`）可用，支持解析与索引缓存、断点续跑。
 - [ ] `smoke20` 能在 5 分钟内跑完，且 `--gate` 在故意退化配置下返回非零退出码。
 - [ ] 裁判校准报告入库（100 条人工对比，计算 Cohen's κ）。
-- [ ] 全量基线报告 + 5 组核心消融实验报告（E-P1、E-C1、E-R1、E-R2、E-G1）入库 `evals/reports/`，含 95% bootstrap 置信区间与配对检验 p 值。
+- [ ] 全量基线报告 + 核心消融实验报告（E-P1、E-C1、E-R1、E-R2、E-G1、**E-A1**）入库 `evals/reports/`，含 95% bootstrap 置信区间与配对检验 p 值。
 - [ ] 网页评测台（`/admin/evals`）支持运行列表、多配置对比着色、逐题明细筛选。
 - [ ] 管理员后台：模型配置（含测试连通性）、用户与邀请码管理、用量统计与每日配额。
 

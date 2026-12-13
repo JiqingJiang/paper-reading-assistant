@@ -8,6 +8,7 @@
 |---|---|---|
 | 后端语言/框架 | Python 3.11+、FastAPI、Pydantic v2 | 依赖管理统一用 **uv**（跨平台、快） |
 | RAG 框架 | **LlamaIndex**（core + qdrant 向量库集成 + OpenAI-like LLM/Embedding 集成） | 只用其 Node/Retriever/Postprocessor/LLM 抽象，不 fork（ADR-0002） |
+| Agent 编排 | **LangGraph**（状态图 + Checkpoint 人机协同） | 严格隔离在 `app/agent/` 内，负责自适应路由、多工具循环与自反思（ADR-0006） |
 | PDF 解析 | **MinerU**（默认 `pipeline` 后端；可选 VLM/hybrid 后端或 MinerU 官方云 API） | 解析器放在适配器接口后面，可替换为 Docling（ADR-0003） |
 | PDF 渲染辅助 | PyMuPDF | 页面转图片、页面尺寸、基线文本提取（仅用于评测对照） |
 | 向量库 | **Qdrant**：开发态用本地嵌入模式（`path=`，零服务），部署态用 Docker 服务 | 同时存稠密向量与稀疏向量，支持混合检索（ADR-0004） |
@@ -64,7 +65,7 @@ flowchart TB
 ### 依赖方向铁律（由 `tests/test_architecture_rules.py` 机械检查）
 1. `domain` 不得导入任何本项目其他包，也不得导入 `fastapi`、`sqlalchemy`、`llama_index`、`mineru`。
 2. `api/routers` 只能调用 `services`，不得直接调用 `parsing/indexing/retrieval/answering/adapters`。
-3. **LlamaIndex 类型不得越过 `indexing`、`retrieval` 与 `adapters` 的边界**：对外一律返回 `domain` 模型（如 `RetrievedChunk`），保证将来可换框架。
+3. **LlamaIndex 与 LangGraph 类型不得越过边界**：LlamaIndex 仅限 `indexing`、`retrieval`、`adapters`，LangGraph 仅限 `agent/`；对外一律返回 `domain` 模型（如 `RetrievedChunk`、`AgentStep`），保证将来可换框架。
 4. **MinerU 只允许出现在 `adapters/parsers/` 中**；`parsing` 层只认识统一文档模型 `ParsedDocument`。
 5. `workers` 与 `api/routers` 互不导入，二者都只依赖 `services`（仅允许 `app/main.py` 在 `APP_EMBEDDED_WORKER=true` 时挂载 worker 生命周期钩子）。
 
@@ -108,6 +109,7 @@ flowchart TB
 │   │   ├── parsing/            # 解析编排、后处理（阅读顺序修正、跨页合并、元数据抽取）
 │   │   ├── indexing/           # 切块策略、索引写入
 │   │   ├── retrieval/          # 查询改写、混合检索、重排、上下文组装
+│   │   ├── agent/              # LangGraph 状态图、自适应路由、6 个学术工具、自反思与护栏
 │   │   ├── answering/          # 提示词、带引用生成、引用解析、引用核验、拒答
 │   │   ├── workflows/          # 对比表、综述、速读卡、导出、参考文献格式化
 │   │   ├── evals/              # 评测数据加载、运行器、指标、报告

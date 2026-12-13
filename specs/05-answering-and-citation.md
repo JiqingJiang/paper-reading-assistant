@@ -111,8 +111,10 @@ class SentenceVerdict(BaseModel):
 
 | event | data | 说明 |
 |---|---|---|
-| `status` | `{"stage": "rewriting" \| "retrieving" \| "generating" \| "verifying"}` | 阶段提示 |
-| `evidence` | `{"evidences": [{id, paper_short, page, section, snippet}]}` | 检索完成后先推送，前端可提前展示"参考来源" |
+| `status` | `{"stage": "routing" \| "planning" \| "rewriting" \| "retrieving" \| "generating" \| "verifying"}` | 阶段提示 |
+| `agent_plan` | `{"mode": "agentic", "sub_questions": [...]}` | 仅 Agentic 模式触发（见 12 §7） |
+| `agent_step` | `{"step_no", "thought", "tool_name", "tool_args", "observation_summary", "status", "latency_ms"}` | 仅 Agentic 模式，每步工具调用推送 |
+| `evidence` | `{"evidences": [{id, paper_short, page, section, snippet}]}` | 检索/研究完成后推送，前端可提前展示"参考来源" |
 | `token` | `{"text": "..."}` | 正文增量 |
 | `citations` | `{"citations": Citation[]}` | 正文结束后 |
 | `verification` | `{"sentences": AnswerSentence[], "verdicts": SentenceVerdict[]}` | 核验完成 |

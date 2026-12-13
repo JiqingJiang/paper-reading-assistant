@@ -11,7 +11,7 @@
   1. 论文多为双栏，有图表和公式，普通"PDF 聊天"工具解析后语序错乱、表格变成乱码；
   2. AI 回答"看起来对"，但不知道出自哪一页哪一段，不敢写进自己的论文；
   3. 读 10 篇论文后，要手工整理方法、数据集、指标的对比表，非常耗时。
-- **项目定位**：在成熟框架（LlamaIndex + MinerU + Qdrant）上做**应用**，不重复造 Agent/RAG 轮子；亮点集中在**复杂版式解析、句子级可溯源引用、引用自动核验、多篇对比与综述、系统化评测**。
+- **项目定位**：在成熟框架（LlamaIndex + LangGraph + MinerU + Qdrant）上做**Agentic 应用**，不重复造 Agent/RAG 轮子；亮点集中在**复杂版式解析、自适应 Agentic 研究引擎（多工具 + 自反思 + 护栏）、句子级可溯源引用核验、多篇对比与综述、五层系统化评测**。
 
 ## 文档地图（先读这里）
 
@@ -29,6 +29,7 @@
 | [specs/09-evaluation.md](specs/09-evaluation.md) | 评测体系：解析、检索、生成、引用、消融实验 |
 | [specs/10-nfr-deployment-security.md](specs/10-nfr-deployment-security.md) | 性能、部署、安全、成本 |
 | [specs/11-milestones-and-acceptance.md](specs/11-milestones-and-acceptance.md) | 里程碑、每阶段验收清单与 Git tag |
+| [specs/12-agentic-research.md](specs/12-agentic-research.md) | Agentic 研究引擎（LangGraph 自适应路由、6 学术工具、自反思、护栏） |
 | [docs/decisions/](docs/decisions/) | 架构决策记录（ADR） |
 | [docs/tracks/career-and-research-tracks.md](docs/tracks/career-and-research-tracks.md) | 求职版 / 科研版 / 非计算机专业的包装方式 |
 | [docs/devlog/](docs/devlog/) | 开发留痕日志 |
