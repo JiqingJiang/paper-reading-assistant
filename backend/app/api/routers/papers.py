@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from app.api.deps import get_current_user, get_paper_service
 from app.domain.auth import UserPublic
 from app.domain.common import PaginatedResponse
+from app.domain.document import ParsedDocument, ParseQuality
 from app.domain.paper import (
     PaperStatusResponse,
     PaperSummary,
@@ -117,3 +118,36 @@ def get_paper_file(
 ) -> FileResponse:
     path, filename = paper_service.get_pdf_file(current_user.id, paper_id)
     return FileResponse(path=path, media_type="application/pdf", filename=filename)
+
+
+@router.get("/{paper_id}/parsed", response_model=ParsedDocument)
+def get_paper_parsed(
+    paper_id: str,
+    pages: str | None = Query(default=None, description="Comma-separated 0-based page indices"),
+    current_user: UserPublic = Depends(get_current_user),
+    paper_service: PaperService = Depends(get_paper_service),
+) -> ParsedDocument:
+    pages_filter: set[int] | None = None
+    if pages:
+        pages_filter = {int(p.strip()) for p in pages.split(",") if p.strip().isdigit()}
+    return paper_service.get_parsed_document(current_user.id, paper_id, pages_filter=pages_filter)
+
+
+@router.get("/{paper_id}/quality", response_model=ParseQuality)
+def get_paper_quality(
+    paper_id: str,
+    current_user: UserPublic = Depends(get_current_user),
+    paper_service: PaperService = Depends(get_paper_service),
+) -> ParseQuality:
+    return paper_service.get_quality(current_user.id, paper_id)
+
+
+@router.get("/{paper_id}/pages/{page_index}/image")
+def get_paper_page_image(
+    paper_id: str,
+    page_index: int,
+    current_user: UserPublic = Depends(get_current_user),
+    paper_service: PaperService = Depends(get_paper_service),
+) -> FileResponse:
+    path = paper_service.get_page_image(current_user.id, paper_id, page_index)
+    return FileResponse(path=path, media_type="image/png")

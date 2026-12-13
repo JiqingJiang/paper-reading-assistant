@@ -7,6 +7,7 @@ import { AppShell } from "@/app/AppShell";
 import { LoginPage } from "@/pages/LoginPage";
 import { LibraryPage } from "@/pages/LibraryPage";
 import { CollectionPage } from "@/pages/CollectionPage";
+import { ReaderPage } from "@/pages/ReaderPage";
 import { PlaceholderPage } from "@/pages/PlaceholderPage";
 
 const queryClient = new QueryClient({
@@ -58,15 +59,7 @@ export function App() {
             <Route path="/" element={<Navigate to="/library" replace />} />
             <Route path="/library" element={<LibraryPage />} />
             <Route path="/collections/:id" element={<CollectionPage />} />
-            <Route
-              path="/papers/:id"
-              element={
-                <PlaceholderPage
-                  title="论文阅读器"
-                  description="将在 M2 落地 PDF 渲染、版面框叠加与结构化解析面板。"
-                />
-              }
-            />
+            <Route path="/papers/:id" element={<ReaderPage />} />
             <Route
               path="/chat"
               element={

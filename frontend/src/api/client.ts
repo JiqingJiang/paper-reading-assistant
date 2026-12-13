@@ -7,6 +7,9 @@ export type AuthTokenResponse = components["schemas"]["AuthTokenResponse"];
 export type AuthConfigPublic = components["schemas"]["AuthConfigPublic"];
 export type PaperUploadBatchResponse = components["schemas"]["PaperUploadBatchResponse"];
 export type PaginatedPapers = components["schemas"]["PaginatedResponse_PaperSummary_"];
+export type ParsedDocument = components["schemas"]["ParsedDocument"];
+export type ParsedBlock = components["schemas"]["Block"];
+export type ParseQuality = components["schemas"]["ParseQuality"];
 
 export class ApiClientError extends Error {
   code: string;
@@ -132,6 +135,21 @@ export const api = {
     return apiRequest<PaperUploadBatchResponse>("/papers", { method: "POST", body: fd });
   },
   deletePaper: (paperId: string) => apiRequest<void>(`/papers/${paperId}`, { method: "DELETE" }),
+  getPaper: (paperId: string) => apiRequest<PaperSummary>(`/papers/${paperId}`),
+  getParsedDocument: (paperId: string) => apiRequest<ParsedDocument>(`/papers/${paperId}/parsed`),
+  getPaperQuality: (paperId: string) => apiRequest<ParseQuality>(`/papers/${paperId}/quality`),
+  fetchPageImageBlobUrl: async (paperId: string, pageIndex: number): Promise<string> => {
+    const token = useAuthStore.getState().accessToken;
+    const headers = new Headers();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    const res = await fetch(`/api/papers/${paperId}/pages/${pageIndex}/image`, {
+      headers,
+      credentials: "include",
+    });
+    if (!res.ok) throw new Error(`加载第 ${pageIndex + 1} 页图像失败`);
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  },
   reparsePaper: (paperId: string, tier: "fast" | "standard" | "high" = "high") =>
     apiRequest(`/papers/${paperId}/reparse`, { method: "POST", body: JSON.stringify({ tier }) }),
   listCollections: () => apiRequest<CollectionPublic[]>("/collections"),
