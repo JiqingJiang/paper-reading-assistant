@@ -1,0 +1,24 @@
+/* PaperLens Design Tokens — specs/08-frontend-ux.md §1.1 */
+:root {
+  --paper: #f6f7f4;
+  --sheet: #ffffff;
+  --ink: #1d2125;
+  --ink-2: #5a6370;
+  --rule: #daddd8;
+  --accent: #24584a;
+  --accent-hover: #1c463b;
+  --accent-soft: #e9f1ee;
+  --highlight: #ffe27a;
+  --partial: #b7791f;
+  --partial-soft: #fdf6e7;
+  --unsupported: #b42318;
+  --unsupported-soft: #fef3f2;
+  --focus: #2f6feb;
+
+  --radius-control: 6px;
+  --radius-panel: 8px;
+  --radius-page: 2px;
+
+  --font-ui: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-reading: "Source Serif 4", "Noto Serif SC", "Songti SC", serif;
+}
