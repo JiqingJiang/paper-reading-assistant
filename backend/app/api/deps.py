@@ -17,6 +17,7 @@ from app.services.auth_service import AuthService
 from app.services.chat_service import ChatService
 from app.services.collection_service import CollectionService
 from app.services.paper_service import PaperService
+from app.services.workflow_service import WorkflowService
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -52,6 +53,13 @@ def get_chat_service(
     settings: Settings = Depends(get_app_settings),
 ) -> ChatService:
     return ChatService(db=db, settings=settings)
+
+
+def get_workflow_service(
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+) -> WorkflowService:
+    return WorkflowService(db=db, settings=settings)
 
 
 def check_db_health(db: Session = Depends(get_db)) -> bool:

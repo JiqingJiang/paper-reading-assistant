@@ -15,6 +15,7 @@ import { api, type CitationItem, type ParsedBlock } from "@/api/client";
 import { PdfPageCanvas, type HighlightBox } from "@/components/PdfPageCanvas";
 import { ParsedPanel } from "@/components/ParsedPanel";
 import { QaPanel } from "@/components/QaPanel";
+import { PaperCardPanel } from "@/components/PaperCardPanel";
 
 type RightTab = "qa" | "card" | "parsed" | "notes";
 
@@ -338,10 +339,14 @@ export function ReaderPage() {
               ) : (
                 <div className="p-4 text-xs text-ink-2">暂无解析结果。</div>
               )
+            ) : rightTab === "card" ? (
+              <PaperCardPanel paperId={paper.id} />
             ) : (
-              <div className="p-5 text-xs text-ink-2">
-                {rightTab === "card" && "单篇速读卡将在 M4 接入本面板。"}
-                {rightTab === "notes" && "文献笔记将在 M4 接入本面板。"}
+              <div className="p-4 text-xs text-ink-2 space-y-2">
+                <p>可在左侧导航「笔记」页管理全部研究笔记与 Markdown 导出。</p>
+                <Link to="/notes" className="text-accent underline">
+                  打开研究笔记
+                </Link>
               </div>
             )}
           </div>
