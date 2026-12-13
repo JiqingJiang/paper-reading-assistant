@@ -13,6 +13,7 @@ from app.config import Settings, get_settings
 from app.db.session import get_db_session
 from app.domain.auth import UserPublic
 from app.domain.common import AppError
+from app.services.admin_service import AdminEvalService
 from app.services.auth_service import AuthService
 from app.services.chat_service import ChatService
 from app.services.collection_service import CollectionService
@@ -60,6 +61,13 @@ def get_workflow_service(
     settings: Settings = Depends(get_app_settings),
 ) -> WorkflowService:
     return WorkflowService(db=db, settings=settings)
+
+
+def get_admin_eval_service(
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+) -> AdminEvalService:
+    return AdminEvalService(db=db, settings=settings)
 
 
 def check_db_health(db: Session = Depends(get_db)) -> bool:

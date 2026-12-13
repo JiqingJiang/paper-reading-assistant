@@ -1,0 +1,22 @@
+dataset: smoke20
+experiments:
+  - id: E-C1-fixed
+    label: "Chunking: fixed (baseline)"
+    overrides:
+      chunk_strategy: fixed
+  - id: E-C1-structure
+    label: "Chunking: structure (default)"
+    overrides:
+      chunk_strategy: structure
+  - id: E-R2-no-rerank
+    label: "Retrieval: no rerank"
+    overrides:
+      rerank_provider: none
+  - id: E-A1-fast-rag
+    label: "Paradigm: Fast RAG"
+    overrides:
+      agent_mode: fast
+  - id: E-A1-agentic
+    label: "Paradigm: Agentic RAG (LangGraph)"
+    overrides:
+      agent_mode: agentic

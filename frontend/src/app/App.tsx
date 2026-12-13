@@ -12,7 +12,8 @@ import { ChatPage } from "@/pages/ChatPage";
 import { ComparePage } from "@/pages/ComparePage";
 import { ReviewPage } from "@/pages/ReviewPage";
 import { NotesPage } from "@/pages/NotesPage";
-import { PlaceholderPage } from "@/pages/PlaceholderPage";
+import { EvalsPage } from "@/pages/EvalsPage";
+import { SettingsPage } from "@/pages/SettingsPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -68,24 +69,8 @@ export function App() {
             <Route path="/compare" element={<ComparePage />} />
             <Route path="/reviews" element={<ReviewPage />} />
             <Route path="/notes" element={<NotesPage />} />
-            <Route
-              path="/admin/evals"
-              element={
-                <PlaceholderPage
-                  title="评测台"
-                  description="将在 M5 落地五层指标对比与消融实验面板。"
-                />
-              }
-            />
-            <Route
-              path="/settings"
-              element={
-                <PlaceholderPage
-                  title="系统设置"
-                  description="将在 M5 落地模型配置、邀请码管理与用量统计。"
-                />
-              }
-            />
+            <Route path="/admin/evals" element={<EvalsPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
           </Route>
         </Routes>
       </BrowserRouter>
