@@ -14,6 +14,7 @@ from app.db.session import get_db_session
 from app.domain.auth import UserPublic
 from app.domain.common import AppError
 from app.services.auth_service import AuthService
+from app.services.chat_service import ChatService
 from app.services.collection_service import CollectionService
 from app.services.paper_service import PaperService
 
@@ -44,6 +45,13 @@ def get_paper_service(
 
 def get_collection_service(db: Session = Depends(get_db)) -> CollectionService:
     return CollectionService(db=db)
+
+
+def get_chat_service(
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+) -> ChatService:
+    return ChatService(db=db, settings=settings)
 
 
 def check_db_health(db: Session = Depends(get_db)) -> bool:

@@ -1,0 +1,179 @@
+"""Batch citation verifier with LLM JSON mode, offline entailment fallback, and strict mode (specs/05 §2)."""
+
+from __future__ import annotations
+
+import json
+import re
+
+from app.adapters.llm.client import LLMClient
+from app.config import Settings
+from app.domain.chunk import RetrievedChunk
+from app.domain.citation import AnswerSentence, SentenceVerdict
+from app.indexing.sparse import tokenize_multilingual
+from app.prompts.loader import load_prompt
+
+
+def _best_matching_quote(sentence: str, evidence_text: str) -> str:
+    """Find the most overlapping contiguous span (<= 120 chars) from evidence_text."""
+    s_toks = set(tokenize_multilingual(sentence))
+    ev_sents = [x.strip() for x in re.split(r"(?<=[。！？.!?\n])\s*", evidence_text) if x.strip()]
+    if not ev_sents:
+        return evidence_text[:100].strip()
+
+    best = ev_sents[0]
+    best_overlap = -1
+    for cand in ev_sents:
+        c_toks = set(tokenize_multilingual(cand))
+        ov = len(s_toks & c_toks)
+        if ov > best_overlap:
+            best_overlap = ov
+            best = cand
+    return best[:120].strip()
+
+
+class CitationVerifier:
+    def __init__(self, settings: Settings, llm_client: LLMClient | None = None) -> None:
+        self.settings = settings
+        self.llm = llm_client or LLMClient(settings)
+
+    def verify_sentences(
+        self,
+        sentences: list[AnswerSentence],
+        evidences: list[RetrievedChunk],
+    ) -> list[SentenceVerdict]:
+        ev_map = {e.evidence_id: e for e in evidences}
+        verdicts: list[SentenceVerdict] = []
+        cited_batch: list[AnswerSentence] = []
+
+        for s in sentences:
+            if not s.is_factual:
+                verdicts.append(
+                    SentenceVerdict(sentence_idx=s.idx, label="not_required", quotes=[])
+                )
+            elif not s.citation_ids:
+                verdicts.append(
+                    SentenceVerdict(
+                        sentence_idx=s.idx,
+                        label="uncited",
+                        quotes=[],
+                        reason="事实陈述缺少原文引用",
+                    )
+                )
+            else:
+                cited_batch.append(s)
+
+        if not cited_batch:
+            verdicts.sort(key=lambda v: v.sentence_idx)
+            return verdicts
+
+        # Use Judge LLM if configured
+        judge_key = self.settings.llm_judge_api_key or self.settings.llm_api_key
+        judge_url = self.settings.llm_judge_base_url or self.settings.llm_base_url
+        judge_model = self.settings.llm_judge_model or self.settings.llm_model
+
+        llm_verdicts: dict[int, SentenceVerdict] = {}
+        if judge_key:
+            sys_prompt, _ = load_prompt("verify_citations", "v1")
+            for start in range(0, len(cited_batch), 10):
+                chunk_batch = cited_batch[start : start + 10]
+                payload_lines = []
+                for s in chunk_batch:
+                    ev_texts = [
+                        f"[{eid}] {ev_map[eid].chunk.text[:600]}"
+                        for eid in s.citation_ids
+                        if eid in ev_map
+                    ]
+                    payload_lines.append(
+                        f"Sentence {s.idx}: {s.text}\nCited Evidences:\n" + "\n".join(ev_texts)
+                    )
+                user_prompt = "\n\n---\n\n".join(payload_lines)
+                for _attempt in range(2):
+                    try:
+                        raw, _ = self.llm.chat_completion(
+                            [
+                                {"role": "system", "content": sys_prompt},
+                                {"role": "user", "content": user_prompt},
+                            ],
+                            model=judge_model,
+                            base_url=judge_url,
+                            api_key=judge_key,
+                            temperature=0.0,
+                            max_tokens=1200,
+                        )
+                        match = re.search(r"\[.*\]", raw, re.S)
+                        parsed = json.loads(match.group(0) if match else raw)
+                        for item in parsed:
+                            s_idx = int(item["sentence_idx"])
+                            label = str(item.get("label", "unverified"))
+                            if label not in {"supported", "partial", "unsupported"}:
+                                label = "unverified"
+                            llm_verdicts[s_idx] = SentenceVerdict(
+                                sentence_idx=s_idx,
+                                label=label,  # type: ignore[arg-type]
+                                quotes=list(item.get("quotes") or []),
+                                reason=item.get("reason"),
+                            )
+                        break
+                    except Exception:
+                        continue
+
+        for s in cited_batch:
+            if s.idx in llm_verdicts:
+                verdicts.append(llm_verdicts[s.idx])
+                continue
+            # Offline lexical entailment fallback
+            s_toks = set(tokenize_multilingual(s.text))
+            combined_ev_text = " ".join(
+                ev_map[eid].chunk.text for eid in s.citation_ids if eid in ev_map
+            )
+            e_toks = set(tokenize_multilingual(combined_ev_text))
+            overlap_ratio = len(s_toks & e_toks) / max(1, len(s_toks))
+            first_eid = s.citation_ids[0]
+            quote = (
+                _best_matching_quote(s.text, ev_map[first_eid].chunk.text)
+                if first_eid in ev_map
+                else ""
+            )
+            if overlap_ratio >= 0.25:
+                label = "supported"
+                reason = None
+            elif overlap_ratio >= 0.10:
+                label = "partial"
+                reason = "仅部分内容与所引原文直接重合"
+            else:
+                label = "unsupported"
+                reason = "所引原文未直接支持该句陈述"
+            verdicts.append(
+                SentenceVerdict(
+                    sentence_idx=s.idx,
+                    label=label,  # type: ignore[arg-type]
+                    quotes=[{"evidence": first_eid, "quote": quote}] if quote else [],
+                    reason=reason,
+                )
+            )
+
+        verdicts.sort(key=lambda v: v.sentence_idx)
+        return verdicts
+
+
+def apply_strict_mode(
+    sentences: list[AnswerSentence],
+    verdicts: list[SentenceVerdict],
+) -> tuple[str, int]:
+    """Remove `unsupported` and `uncited` sentences when strict=True (specs/05 §2.2)."""
+    verdict_map = {v.sentence_idx: v for v in verdicts}
+    kept: list[str] = []
+    removed = 0
+    for s in sentences:
+        v = verdict_map.get(s.idx)
+        if v and v.label in ("unsupported", "uncited"):
+            removed += 1
+            continue
+        kept.append(s.text)
+
+    if not kept:
+        return "", removed
+    text = " ".join(kept)
+    if removed > 0:
+        text += f"\n\n（严格模式：已移除 {removed} 处无法核实的陈述）"
+    return text, removed

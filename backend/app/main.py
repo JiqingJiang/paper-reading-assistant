@@ -11,7 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routers import admin_invites, auth, collections, papers, system
+from app.api.routers import admin_invites, auth, chat, collections, papers, system
 from app.config import Settings, get_settings
 from app.db.base import new_uuid7
 from app.db.session import get_session_factory, init_db_engine
@@ -103,6 +103,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(admin_invites.router, prefix="/api")
     app.include_router(papers.router, prefix="/api")
     app.include_router(collections.router, prefix="/api")
+    app.include_router(chat.router, prefix="/api")
     return app
 
 
