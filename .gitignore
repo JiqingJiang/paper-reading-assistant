@@ -1,0 +1,39 @@
+# Environment & secrets
+.env
+.env.local
+*.pem
+*.key
+
+# Runtime data & models (never commit user PDFs or weights)
+data/
+models/
+*.db
+*.db-wal
+*.db-shm
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+playwright-report/
+test-results/
+
+# Eval third-party downloads (keep datasets/*.jsonl metadata & reports/)
+evals/datasets/*/pdfs/
+evals/cache/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
