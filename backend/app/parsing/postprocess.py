@@ -1,0 +1,827 @@
+"""Modular PDF post-processing pipeline P1–P14 (specs/03-document-parsing.md §4–§5).
+
+Each step is an independent pure function so it can be unit-tested in isolation
+and toggled on/off for ablation experiments (specs/09).
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from html.parser import HTMLParser
+from typing import Literal
+
+from app.domain.document import (
+    BBox,
+    Block,
+    BlockType,
+    Page,
+    PaperMetadata,
+    ParsedDocument,
+    ParseQuality,
+    ReferenceEntry,
+    Span,
+)
+
+EXCLUDED_TYPES = {BlockType.PAGE_HEADER, BlockType.PAGE_FOOTER, BlockType.PAGE_NUMBER}
+
+# Real hyphenated compounds that must NOT be stripped at line breaks (P4)
+COMPOUND_WHITELIST = {
+    "state-of-the-art",
+    "end-to-end",
+    "self-attention",
+    "multi-head",
+    "pre-training",
+    "pre-trained",
+    "fine-tuning",
+    "fine-tuned",
+    "cross-lingual",
+    "cross-attention",
+    "open-source",
+    "real-time",
+    "long-range",
+    "high-resolution",
+    "large-scale",
+    "zero-shot",
+    "few-shot",
+    "multi-modal",
+    "two-stage",
+    "well-known",
+    "non-linear",
+    "sub-layer",
+}
+
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+_LATIN_RE = re.compile(r"[A-Za-z]")
+_GARBLED_RE = re.compile(r"[\ufffd\x00-\x08\x0b\x0c\x0e-\x1f]")
+_DOI_RE = re.compile(r"\b(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)\b")
+_ARXIV_RE = re.compile(r"\barXiv:\s*(\d{4}\.\d{4,5}(?:v\d+)?)\b", re.IGNORECASE)
+_YEAR_RE = re.compile(r"\b(19\d{2}|20[0-3]\d)\b")
+_PAGE_NUM_RE = re.compile(r"^(?:[-–—\s]*\d{1,4}[-–—\s]*|[ivxlcdmIVXLCDM]{1,6}|第\s*\d+\s*页)$")
+
+# Heading patterns (P6)
+_H_CN_CHAPTER = re.compile(r"^第[一二三四五六七八九十百\d]+[章节部分]\s*")
+_H_CN_L1 = re.compile(r"^[一二三四五六七八九十]+、\s*")
+_H_CN_L2 = re.compile(r"^[（(][一二三四五六七八九十\d]+[)）]\s*")
+_H_NUM_L3 = re.compile(r"^\d+\.\d+\.\d+\.?\s+\S")
+_H_NUM_L2 = re.compile(r"^\d+\.\d+\.?\s+\S")
+_H_NUM_L1 = re.compile(r"^(?:\d+\.?|[IVX]+\.|[A-Z]\.)\s+\S")
+
+# Special section patterns (P7)
+_ABSTRACT_HEAD_RE = re.compile(
+    r"^(?:abstract|摘\s*要|中文摘要|英文摘要)\s*[:：]?\s*", re.IGNORECASE
+)
+_KEYWORDS_HEAD_RE = re.compile(
+    r"^(?:keywords|key\s*words|index\s*terms|关键词|关键字)\s*[:：]\s*", re.IGNORECASE
+)
+_REFERENCES_HEAD_RE = re.compile(
+    r"^(?:\d+\.?\s*)?(?:references|bibliography|参考文献)\s*$", re.IGNORECASE
+)
+_TOC_HEAD_RE = re.compile(r"^(?:contents|table\s+of\s+contents|目\s*录)\s*$", re.IGNORECASE)
+_TOC_LINE_RE = re.compile(r"(\.{3,}|…{2,}|·{3,})\s*[ivxlcdmIVXLCDM\d]+\s*$")
+
+# Caption patterns (P8)
+_FIG_CAP_RE = re.compile(r"^(?:Figure|Fig\.?|图)\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
+_TAB_CAP_RE = re.compile(r"^(?:Table|Tab\.?|表)\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
+
+
+def p1_normalize_coords(blocks: list[Block], pages: list[Page]) -> list[Block]:
+    """P1: Clamp all span bboxes to [0, page.width] x [0, page.height] (top-left origin, PDF pt)."""
+    dims = {p.index: (p.width, p.height) for p in pages}
+    out: list[Block] = []
+    for blk in blocks:
+        new_spans: list[Span] = []
+        for sp in blk.spans:
+            pw, ph = dims.get(sp.page, (595.0, 842.0))
+            x0 = max(0.0, min(sp.bbox.x0, pw))
+            y0 = max(0.0, min(sp.bbox.y0, ph))
+            x1 = max(x0, min(sp.bbox.x1, pw))
+            y1 = max(y0, min(sp.bbox.y1, ph))
+            new_spans.append(Span(page=sp.page, bbox=BBox(x0=x0, y0=y0, x1=x1, y1=y1)))
+        out.append(blk.model_copy(update={"spans": new_spans}))
+    return out
+
+
+def _normalize_header_text(text: str) -> str:
+    return re.sub(r"\d+", "#", re.sub(r"\s+", " ", text.strip())).lower()
+
+
+def p2_filter_headers_footers(blocks: list[Block], pages: list[Page]) -> list[Block]:
+    """P2: Detect headers, footers, and page numbers via top/bottom 8% band + >=30% page repeat."""
+    dims = {p.index: (p.width, p.height) for p in pages}
+    total_pages = max(1, len(pages))
+
+    top_counts: Counter[str] = Counter()
+    bot_counts: Counter[str] = Counter()
+    seen_top_per_page: dict[str, set[int]] = {}
+    seen_bot_per_page: dict[str, set[int]] = {}
+
+    for blk in blocks:
+        if not blk.spans or not blk.text.strip():
+            continue
+        sp = blk.spans[0]
+        _, ph = dims.get(sp.page, (595.0, 842.0))
+        norm = _normalize_header_text(blk.text)
+        if not norm or len(norm) > 120:
+            continue
+        if sp.bbox.y1 <= ph * 0.08:
+            seen_top_per_page.setdefault(norm, set()).add(sp.page)
+        elif sp.bbox.y0 >= ph * 0.92:
+            seen_bot_per_page.setdefault(norm, set()).add(sp.page)
+
+    for k, ps in seen_top_per_page.items():
+        top_counts[k] = len(ps)
+    for k, ps in seen_bot_per_page.items():
+        bot_counts[k] = len(ps)
+
+    repeat_threshold = max(2, int(total_pages * 0.30 + 0.9999)) if total_pages >= 2 else 999
+    repeated_headers = {k for k, c in top_counts.items() if c >= repeat_threshold}
+    repeated_footers = {k for k, c in bot_counts.items() if c >= repeat_threshold}
+
+    out: list[Block] = []
+    for blk in blocks:
+        if blk.type in EXCLUDED_TYPES:
+            out.append(blk.model_copy(update={"order": -1}))
+            continue
+        sp = blk.spans[0]
+        _, ph = dims.get(sp.page, (595.0, 842.0))
+        stripped = blk.text.strip()
+        norm = _normalize_header_text(stripped)
+        if (sp.bbox.y1 <= ph * 0.08 or sp.bbox.y0 >= ph * 0.92) and _PAGE_NUM_RE.match(stripped):
+            out.append(blk.model_copy(update={"type": BlockType.PAGE_NUMBER, "order": -1}))
+        elif sp.bbox.y1 <= ph * 0.08 and norm in repeated_headers:
+            out.append(blk.model_copy(update={"type": BlockType.PAGE_HEADER, "order": -1}))
+        elif sp.bbox.y0 >= ph * 0.92 and norm in repeated_footers:
+            out.append(blk.model_copy(update={"type": BlockType.PAGE_FOOTER, "order": -1}))
+        else:
+            out.append(blk)
+    return out
+
+
+def _kendall_tau_distance(order_a: list[str], order_b: list[str]) -> float:
+    n = len(order_a)
+    if n <= 1:
+        return 0.0
+    pos_b = {bid: i for i, bid in enumerate(order_b)}
+    ranks = [pos_b[bid] for bid in order_a if bid in pos_b]
+    m = len(ranks)
+    if m <= 1:
+        return 0.0
+    inversions = 0
+    for i in range(m):
+        for j in range(i + 1, m):
+            if ranks[i] > ranks[j]:
+                inversions += 1
+    return inversions / (m * (m - 1) / 2)
+
+
+def _heuristic_sort_page(page_blocks: list[Block], page_width: float) -> tuple[list[Block], int]:
+    """Band-splitting + 1D column clustering heuristic (specs/03 §5)."""
+    if len(page_blocks) <= 1:
+        return page_blocks, 1
+
+    min_x = min(b.spans[0].bbox.x0 for b in page_blocks)
+    max_x = max(b.spans[0].bbox.x1 for b in page_blocks)
+    content_w = max(max_x - min_x, page_width * 0.5, 1.0)
+    mid_x = (min_x + max_x) / 2.0
+
+    def is_full_width(b: Block) -> bool:
+        bb = b.spans[0].bbox
+        return bb.width >= 0.6 * content_w and bb.x0 < mid_x < bb.x1
+
+    sorted_by_y = sorted(page_blocks, key=lambda b: (b.spans[0].bbox.y0, b.spans[0].bbox.x0))
+
+    # Split into vertical bands separated by full-width blocks
+    bands: list[tuple[bool, list[Block]]] = []
+    current_band: list[Block] = []
+    for blk in sorted_by_y:
+        if is_full_width(blk):
+            if current_band:
+                bands.append((False, current_band))
+                current_band = []
+            bands.append((True, [blk]))
+        else:
+            current_band.append(blk)
+    if current_band:
+        bands.append((False, current_band))
+
+    max_cols = 1
+    ordered: list[Block] = []
+    gap_threshold = 0.05 * content_w
+
+    for full, band_blocks in bands:
+        if full or len(band_blocks) <= 1:
+            ordered.extend(band_blocks)
+            continue
+
+        # 1D clustering by block center x (or x0 for narrow left-aligned blocks)
+        by_cx = sorted(band_blocks, key=lambda b: b.spans[0].bbox.cx)
+        clusters: list[list[Block]] = [[by_cx[0]]]
+        for blk in by_cx[1:]:
+            prev_max_x1 = max(b.spans[0].bbox.x1 for b in clusters[-1])
+            curr_x0 = blk.spans[0].bbox.x0
+            # Separate column if x gap >= threshold OR center-x jumps past midpoint with no x overlap
+            if (curr_x0 - prev_max_x1) >= gap_threshold or (
+                blk.spans[0].bbox.cx - clusters[-1][-1].spans[0].bbox.cx > content_w * 0.35
+                and curr_x0 >= prev_max_x1 - 5.0
+            ):
+                clusters.append([blk])
+            else:
+                clusters[-1].append(blk)
+
+        col_count = min(3, len(clusters))
+        max_cols = max(max_cols, col_count)
+        for col in clusters:
+            col.sort(key=lambda b: (b.spans[0].bbox.y0, b.spans[0].bbox.x0))
+            ordered.extend(col)
+
+    return ordered, max_cols
+
+
+def p3_repair_reading_order(
+    blocks: list[Block],
+    pages: list[Page],
+    *,
+    order_repair: Literal["auto", "off"] = "auto",
+    is_vlm_parser: bool = False,
+) -> tuple[list[Block], list[Page], float, list[str]]:
+    """P3: Verify and optionally repair reading order per page via Kendall-tau distance."""
+    dims = {p.index: p.width for p in pages}
+    excluded = [b.model_copy(update={"order": -1}) for b in blocks if b.type in EXCLUDED_TYPES]
+    active = [b for b in blocks if b.type not in EXCLUDED_TYPES]
+
+    by_page: dict[int, list[Block]] = {}
+    for b in active:
+        by_page.setdefault(b.spans[0].page, []).append(b)
+
+    page_cols: dict[int, int] = {}
+    distances: list[float] = []
+    warnings: list[str] = []
+    final_active: list[Block] = []
+
+    for p in sorted(pages, key=lambda pg: pg.index):
+        p_blocks = by_page.get(p.index, [])
+        if not p_blocks:
+            page_cols[p.index] = 1
+            continue
+        p_blocks_orig = sorted(p_blocks, key=lambda b: b.order)
+        heur_blocks, cols = _heuristic_sort_page(p_blocks_orig, dims.get(p.index, 595.0))
+        page_cols[p.index] = cols
+
+        dist = _kendall_tau_distance([b.id for b in p_blocks_orig], [b.id for b in heur_blocks])
+        distances.append(dist)
+
+        if order_repair == "auto" and not is_vlm_parser and dist > 0.3:
+            final_active.extend(heur_blocks)
+            warnings.append(f"第 {p.index + 1} 页已自动修正阅读顺序（差异度 {dist:.2f}）。")
+        else:
+            final_active.extend(p_blocks_orig)
+            if dist > 0.3:
+                warnings.append(f"第 {p.index + 1} 页阅读顺序可能存在异常（差异度 {dist:.2f}）。")
+
+    reindexed = [b.model_copy(update={"order": idx}) for idx, b in enumerate(final_active)]
+    updated_pages = [
+        p.model_copy(update={"columns_detected": page_cols.get(p.index, 1)}) for p in pages
+    ]
+    avg_disagreement = sum(distances) / len(distances) if distances else 0.0
+    return reindexed + excluded, updated_pages, round(avg_disagreement, 4), warnings
+
+
+def _fix_text_linebreaks(text: str) -> str:
+    if not text or "\n" not in text:
+        return text
+    lines = text.splitlines()
+    if len(lines) <= 1:
+        return text
+
+    merged = lines[0].rstrip()
+    for raw_next in lines[1:]:
+        nxt = raw_next.lstrip()
+        if not nxt:
+            continue
+        if merged.endswith("-") and len(merged) >= 2 and merged[-2].isalpha() and nxt[0].isalpha():
+            # Check if hyphenated compound is in whitelist
+            prev_word = re.findall(r"[A-Za-z-]+$", merged)
+            next_word = re.findall(r"^[A-Za-z-]+", nxt)
+            candidate = (prev_word[0] + next_word[0]).lower() if prev_word and next_word else ""
+            if candidate in COMPOUND_WHITELIST or any(
+                candidate.startswith(w) for w in COMPOUND_WHITELIST
+            ):
+                merged = merged + nxt
+            else:
+                merged = merged[:-1] + nxt
+        elif _CJK_RE.search(merged[-1:]) and _CJK_RE.search(nxt[:1]):
+            # Chinese-to-Chinese: no space
+            merged = merged + nxt
+        elif (_CJK_RE.search(merged[-1:]) and _LATIN_RE.search(nxt[:1])) or (
+            _LATIN_RE.search(merged[-1:]) and _CJK_RE.search(nxt[:1])
+        ):
+            # Mixed CJK-Latin boundary: single space
+            merged = merged + " " + nxt
+        else:
+            merged = merged + " " + nxt
+    return merged
+
+
+def p4_fix_linebreaks_hyphens(blocks: list[Block]) -> list[Block]:
+    """P4: Repair broken hyphenated English words and CJK line breaks."""
+    skip_types = {
+        BlockType.TABLE,
+        BlockType.CODE,
+        BlockType.ALGORITHM,
+        BlockType.EQUATION,
+        BlockType.TOC,
+    }
+    out: list[Block] = []
+    for blk in blocks:
+        if blk.type in skip_types or blk.type in EXCLUDED_TYPES:
+            out.append(blk)
+        else:
+            out.append(blk.model_copy(update={"text": _fix_text_linebreaks(blk.text)}))
+    return out
+
+
+_TERMINAL_PUNCT = tuple(".?!。？！；:：\"'”’)]")
+
+
+def p5_merge_cross_blocks(blocks: list[Block]) -> list[Block]:
+    """P5: Merge paragraphs split across columns or pages, preserving all source spans."""
+    active = sorted([b for b in blocks if b.type not in EXCLUDED_TYPES], key=lambda b: b.order)
+    excluded = [b for b in blocks if b.type in EXCLUDED_TYPES]
+
+    merged: list[Block] = []
+    for blk in active:
+        if (
+            merged
+            and merged[-1].type == BlockType.PARAGRAPH
+            and blk.type == BlockType.PARAGRAPH
+            and merged[-1].text.strip()
+            and blk.text.strip()
+        ):
+            prev = merged[-1]
+            prev_text = prev.text.rstrip()
+            next_text = blk.text.lstrip()
+            no_terminal = not prev_text.endswith(_TERMINAL_PUNCT)
+            starts_continuation = bool(
+                next_text
+                and (
+                    next_text[0].islower()
+                    or (_CJK_RE.match(next_text[0]) and not _H_CN_CHAPTER.match(next_text))
+                )
+            )
+            prev_span = prev.spans[-1]
+            curr_span = blk.spans[0]
+            cross_col_or_page = (curr_span.page == prev_span.page + 1) or (
+                curr_span.page == prev_span.page and curr_span.bbox.x0 > prev_span.bbox.x1 - 10
+            )
+            if no_terminal and starts_continuation and cross_col_or_page:
+                sep = (
+                    ""
+                    if (_CJK_RE.search(prev_text[-1:]) and _CJK_RE.search(next_text[:1]))
+                    else " "
+                )
+                combined_text = prev_text + sep + next_text
+                merged[-1] = prev.model_copy(
+                    update={"text": combined_text, "spans": [*prev.spans, *blk.spans]}
+                )
+                continue
+        merged.append(blk)
+
+    reindexed = [b.model_copy(update={"order": idx}) for idx, b in enumerate(merged)]
+    return reindexed + excluded
+
+
+def _detect_heading_level(text: str, current_level: int | None) -> int | None:
+    s = text.strip()
+    if len(s) > 120 or "\n" in s:
+        return None
+    if _H_CN_CHAPTER.match(s) or _H_CN_L1.match(s):
+        return 1
+    if _H_CN_L2.match(s):
+        return 2
+    if _H_NUM_L3.match(s):
+        return 3
+    if _H_NUM_L2.match(s):
+        return 2
+    if _H_NUM_L1.match(s):
+        return 1
+    return current_level
+
+
+def p6_build_section_hierarchy(blocks: list[Block]) -> list[Block]:
+    """P6: Identify heading levels and populate `section_path` on every active block."""
+    active = sorted([b for b in blocks if b.type not in EXCLUDED_TYPES], key=lambda b: b.order)
+    excluded = [b for b in blocks if b.type in EXCLUDED_TYPES]
+
+    stack: list[tuple[int, str]] = []
+    out: list[Block] = []
+
+    for blk in active:
+        level = _detect_heading_level(
+            blk.text,
+            blk.heading_level if blk.type == BlockType.HEADING else None,
+        )
+        is_heading = blk.type == BlockType.HEADING or (
+            blk.type == BlockType.PARAGRAPH
+            and level is not None
+            and len(blk.text.strip()) < 90
+            and not blk.text.strip().endswith((".", "。"))
+        )
+        if is_heading and blk.type not in {
+            BlockType.TITLE,
+            BlockType.TABLE_CAPTION,
+            BlockType.FIGURE_CAPTION,
+            BlockType.TOC,
+        }:
+            lvl = level or 1
+            heading_text = blk.text.strip()
+            while stack and stack[-1][0] >= lvl:
+                stack.pop()
+            stack.append((lvl, heading_text))
+            out.append(
+                blk.model_copy(
+                    update={
+                        "type": BlockType.HEADING,
+                        "heading_level": lvl,
+                        "section_path": [t for _, t in stack],
+                    }
+                )
+            )
+        else:
+            out.append(blk.model_copy(update={"section_path": [t for _, t in stack]}))
+
+    return out + excluded
+
+
+def p7_detect_special_sections(blocks: list[Block]) -> list[Block]:
+    """P7: Tag ABSTRACT, KEYWORDS, REFERENCE_ITEM, and TOC blocks."""
+    active = sorted([b for b in blocks if b.type not in EXCLUDED_TYPES], key=lambda b: b.order)
+    excluded = [b for b in blocks if b.type in EXCLUDED_TYPES]
+
+    # Detect TOC pages (>= 3 lines matching dotted leader + page number)
+    toc_pages: set[int] = set()
+    page_toc_lines: Counter[int] = Counter()
+    for blk in active:
+        p = blk.spans[0].page
+        for line in blk.text.splitlines():
+            if _TOC_LINE_RE.search(line.strip()):
+                page_toc_lines[p] += 1
+        if _TOC_HEAD_RE.match(blk.text.strip()):
+            toc_pages.add(p)
+    for p, cnt in page_toc_lines.items():
+        if cnt >= 3:
+            toc_pages.add(p)
+
+    in_references = False
+    expect_abstract = False
+    out: list[Block] = []
+
+    for blk in active:
+        stripped = blk.text.strip()
+        page_idx = blk.spans[0].page
+
+        if page_idx in toc_pages and (
+            _TOC_HEAD_RE.match(stripped)
+            or _TOC_LINE_RE.search(stripped)
+            or blk.type in {BlockType.PARAGRAPH, BlockType.HEADING, BlockType.LIST_ITEM}
+        ):
+            out.append(blk.model_copy(update={"type": BlockType.TOC}))
+            continue
+
+        if _REFERENCES_HEAD_RE.match(stripped):
+            in_references = True
+            expect_abstract = False
+            out.append(blk.model_copy(update={"type": BlockType.HEADING, "heading_level": 1}))
+            continue
+
+        if in_references and blk.type in {BlockType.PARAGRAPH, BlockType.LIST_ITEM}:
+            out.append(blk.model_copy(update={"type": BlockType.REFERENCE_ITEM}))
+            continue
+
+        if _KEYWORDS_HEAD_RE.match(stripped):
+            expect_abstract = False
+            out.append(blk.model_copy(update={"type": BlockType.KEYWORDS}))
+            continue
+
+        if _ABSTRACT_HEAD_RE.match(stripped):
+            remainder = _ABSTRACT_HEAD_RE.sub("", stripped).strip()
+            if len(remainder) >= 20:
+                out.append(blk.model_copy(update={"type": BlockType.ABSTRACT}))
+                expect_abstract = False
+            else:
+                out.append(blk.model_copy(update={"type": BlockType.HEADING, "heading_level": 1}))
+                expect_abstract = True
+            continue
+
+        if expect_abstract and blk.type == BlockType.PARAGRAPH:
+            out.append(blk.model_copy(update={"type": BlockType.ABSTRACT}))
+            expect_abstract = False
+            continue
+
+        expect_abstract = False
+        out.append(blk)
+
+    return out + excluded
+
+
+def p8_bind_captions(blocks: list[Block]) -> list[Block]:
+    """P8: Bind FIGURE_CAPTION / TABLE_CAPTION to nearest FIGURE / TABLE on same page."""
+    out = list(blocks)
+    # First ensure caption types are tagged by regex
+    for i, blk in enumerate(out):
+        s = blk.text.strip()
+        if blk.type in {BlockType.PARAGRAPH, BlockType.HEADING}:
+            if _FIG_CAP_RE.match(s):
+                out[i] = blk.model_copy(update={"type": BlockType.FIGURE_CAPTION})
+            elif _TAB_CAP_RE.match(s):
+                out[i] = blk.model_copy(update={"type": BlockType.TABLE_CAPTION})
+
+    # Bind captions to nearest target block on the same page
+    for target_type, cap_type in (
+        (BlockType.FIGURE, BlockType.FIGURE_CAPTION),
+        (BlockType.TABLE, BlockType.TABLE_CAPTION),
+    ):
+        caps = [b for b in out if b.type == cap_type]
+        for i, blk in enumerate(out):
+            if blk.type != target_type:
+                continue
+            p = blk.spans[0].page
+            cy = blk.spans[0].bbox.cy
+            same_page_caps = [c for c in caps if c.spans[0].page == p]
+            if not same_page_caps:
+                continue
+            nearest = min(same_page_caps, key=lambda c: abs(c.spans[0].bbox.cy - cy))
+            out[i] = blk.model_copy(update={"caption_block_id": nearest.id})
+    return out
+
+
+def p9_parse_references(blocks: list[Block]) -> list[ReferenceEntry]:
+    """P9: Extract structured ReferenceEntry items from REFERENCE_ITEM blocks."""
+    ref_blocks = [b for b in blocks if b.type == BlockType.REFERENCE_ITEM]
+    entries: list[ReferenceEntry] = []
+    seq = 1
+    for blk in ref_blocks:
+        raw = blk.text.strip()
+        if not raw:
+            continue
+        # Split numbered items like [1] ... [2] ...
+        parts = re.split(r"(?=\[\d+\]\s+)", raw)
+        for part in parts:
+            item = part.strip()
+            if len(item) < 10:
+                continue
+            year_m = _YEAR_RE.search(item)
+            doi_m = _DOI_RE.search(item)
+            entries.append(
+                ReferenceEntry(
+                    seq=seq,
+                    raw_text=item,
+                    year=int(year_m.group(1)) if year_m else None,
+                    doi=doi_m.group(1) if doi_m else None,
+                )
+            )
+            seq += 1
+    return entries
+
+
+def detect_text_lang(text: str) -> Literal["zh", "en", "mixed", "other"]:
+    zh_cnt = len(_CJK_RE.findall(text))
+    en_cnt = len(_LATIN_RE.findall(text))
+    total = zh_cnt + en_cnt
+    if total == 0:
+        return "other"
+    zh_ratio = zh_cnt / total
+    if zh_ratio >= 0.45:
+        return "zh" if zh_ratio >= 0.75 else "mixed"
+    if zh_cnt >= 5 and en_cnt >= 10:
+        return "mixed"
+    return "en"
+
+
+def p10_detect_language(blocks: list[Block]) -> list[Block]:
+    """P10: Annotate every block with zh / en / mixed / other language tag."""
+    return [blk.model_copy(update={"lang": detect_text_lang(blk.text)}) for blk in blocks]
+
+
+class _SimpleHTMLTableParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.rows: list[list[tuple[str, int, int]]] = []
+        self._in_cell = False
+        self._buf: list[str] = []
+        self._colspan = 1
+        self._rowspan = 1
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        if t == "tr":
+            self.rows.append([])
+        elif t in ("td", "th"):
+            self._in_cell = True
+            self._buf = []
+            attr_map = dict(attrs)
+            self._colspan = max(1, int(attr_map.get("colspan") or 1))
+            self._rowspan = max(1, int(attr_map.get("rowspan") or 1))
+
+    def handle_data(self, data: str) -> None:
+        if self._in_cell:
+            self._buf.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() in ("td", "th") and self._in_cell:
+            if not self.rows:
+                self.rows.append([])
+            self.rows[-1].append(("".join(self._buf).strip(), self._rowspan, self._colspan))
+            self._in_cell = False
+
+
+def expand_html_table(table_html: str) -> list[list[str]]:
+    """Expand an HTML table with rowspan/colspan into a clean 2D string grid."""
+    parser = _SimpleHTMLTableParser()
+    parser.feed(table_html)
+    grid: list[list[str | None]] = []
+
+    for r_idx, row in enumerate(parser.rows):
+        while len(grid) <= r_idx:
+            grid.append([])
+        c_idx = 0
+        for text, rowspan, colspan in row:
+            while c_idx < len(grid[r_idx]) and grid[r_idx][c_idx] is not None:
+                c_idx += 1
+            for dr in range(rowspan):
+                while len(grid) <= r_idx + dr:
+                    grid.append([])
+                while len(grid[r_idx + dr]) < c_idx + colspan:
+                    grid[r_idx + dr].append(None)
+                for dc in range(colspan):
+                    grid[r_idx + dr][c_idx + dc] = text
+            c_idx += colspan
+
+    max_cols = max((len(r) for r in grid), default=0)
+    return [[(cell or "") for cell in (row + [None] * (max_cols - len(row)))] for row in grid]
+
+
+def p11_expand_table_grid(blocks: list[Block]) -> list[Block]:
+    """P11: Populate `table_cells` from `table_html` for all TABLE blocks."""
+    out: list[Block] = []
+    for blk in blocks:
+        if blk.type == BlockType.TABLE and blk.table_html and not blk.table_cells:
+            cells = expand_html_table(blk.table_html)
+            out.append(blk.model_copy(update={"table_cells": cells}))
+        else:
+            out.append(blk)
+    return out
+
+
+def p13_extract_metadata(blocks: list[Block], fallback_title: str | None = None) -> PaperMetadata:
+    """P13: Extract title, title_alt (bilingual), abstract, abstract_alt, keywords, year, DOI."""
+    active = sorted([b for b in blocks if b.type not in EXCLUDED_TYPES], key=lambda b: b.order)
+    first_two_pages = [b for b in active if b.spans[0].page <= 1]
+
+    titles = [
+        b.text.strip() for b in first_two_pages if b.type == BlockType.TITLE and b.text.strip()
+    ]
+    title = titles[0] if titles else None
+    title_alt = titles[1] if len(titles) > 1 else None
+
+    if title is None and first_two_pages:
+        for b in first_two_pages[:5]:
+            if (
+                b.type in {BlockType.HEADING, BlockType.PARAGRAPH}
+                and 5 <= len(b.text.strip()) <= 200
+            ):
+                title = b.text.strip()
+                break
+    if title is None:
+        title = fallback_title
+
+    # Detect secondary English title in Chinese journals (D4)
+    if title and title_alt is None and detect_text_lang(title) in ("zh", "mixed"):
+        for b in first_two_pages[:15]:
+            t = b.text.strip()
+            if (
+                t != title
+                and 12 <= len(t) <= 220
+                and b.type in {BlockType.TITLE, BlockType.HEADING, BlockType.PARAGRAPH}
+                and detect_text_lang(t) == "en"
+                and not _ABSTRACT_HEAD_RE.match(t)
+                and not _KEYWORDS_HEAD_RE.match(t)
+            ):
+                title_alt = t
+                break
+
+    abstracts = [b.text.strip() for b in active if b.type == BlockType.ABSTRACT and b.text.strip()]
+    abstract = abstracts[0] if abstracts else None
+    abstract_alt = abstracts[1] if len(abstracts) > 1 else None
+
+    keywords: list[str] = []
+    for b in first_two_pages:
+        if b.type == BlockType.KEYWORDS:
+            raw_kw = _KEYWORDS_HEAD_RE.sub("", b.text.strip())
+            keywords.extend([k.strip() for k in re.split(r"[;,；，、]", raw_kw) if k.strip()])
+
+    full_head_text = "\n".join(b.text for b in first_two_pages[:20])
+    doi_m = _DOI_RE.search(full_head_text)
+    arxiv_m = _ARXIV_RE.search(full_head_text)
+    year_m = _YEAR_RE.search(full_head_text)
+
+    doc_lang_raw = detect_text_lang(" ".join(b.text for b in active[:30]))
+    doc_lang: Literal["zh", "en", "mixed"] = "en" if doc_lang_raw == "other" else doc_lang_raw
+
+    return PaperMetadata(
+        title=title,
+        title_alt=title_alt,
+        authors=[],
+        year=int(year_m.group(1)) if year_m else None,
+        doi=doi_m.group(1) if doi_m else None,
+        arxiv_id=arxiv_m.group(1) if arxiv_m else None,
+        abstract=abstract,
+        abstract_alt=abstract_alt,
+        keywords=list(dict.fromkeys(keywords)),
+        lang=doc_lang,
+    )
+
+
+def p14_compute_quality(
+    pages: list[Page],
+    blocks: list[Block],
+    order_disagreement: float,
+    extra_warnings: list[str] | None = None,
+) -> ParseQuality:
+    """P14: Compute ParseQuality metrics, human-readable warnings, and 0-100 score."""
+    active = [b for b in blocks if b.type not in EXCLUDED_TYPES]
+    blocks_by_type = dict(Counter(b.type.value for b in active))
+
+    all_text = "".join(b.text for b in active)
+    total_chars = max(1, len(all_text))
+    garbled_chars = len(_GARBLED_RE.findall(all_text))
+    garbled_ratio = round(garbled_chars / total_chars, 5)
+
+    pages_with_blocks = {b.spans[0].page for b in active}
+    empty_pages = [p.index for p in pages if p.index not in pages_with_blocks]
+    ocr_pages = sum(1 for p in pages if p.is_ocr)
+
+    warnings = list(extra_warnings or [])
+    if empty_pages:
+        human_pages = ", ".join(str(p + 1) for p in empty_pages[:5])
+        warnings.append(f"第 {human_pages} 页未提取到正文内容。")
+    if garbled_ratio > 0.02:
+        warnings.append(
+            f"检测到较高比例疑似乱码（{garbled_ratio:.1%}），建议尝试高精度模式重新解析。"
+        )
+    if ocr_pages > 0 and ocr_pages == len(pages):
+        warnings.append("该文档为扫描版 PDF，已自动启用 OCR 识别。")
+
+    score = 100.0
+    score -= min(40.0, garbled_ratio * 800.0)
+    score -= min(25.0, (len(empty_pages) / max(1, len(pages))) * 50.0)
+    score -= min(20.0, order_disagreement * 30.0)
+    if ocr_pages > 0:
+        score -= 5.0
+    score = round(max(0.0, min(100.0, score)), 1)
+
+    return ParseQuality(
+        pages=len(pages),
+        ocr_pages=ocr_pages,
+        blocks_by_type=blocks_by_type,
+        garbled_ratio=garbled_ratio,
+        order_disagreement=order_disagreement,
+        empty_pages=empty_pages,
+        warnings=warnings,
+        score=score,
+    )
+
+
+def run_postprocess(
+    doc: ParsedDocument,
+    *,
+    order_repair: Literal["auto", "off"] = "auto",
+    fallback_title: str | None = None,
+) -> ParsedDocument:
+    """Execute the full P1–P14 post-processing pipeline on a ParsedDocument."""
+    blocks = p1_normalize_coords(doc.blocks, doc.pages)
+    blocks = p2_filter_headers_footers(blocks, doc.pages)
+    is_vlm = "vlm" in doc.parser.lower() or "hybrid" in doc.parser.lower()
+    blocks, pages, disagreement, p3_warnings = p3_repair_reading_order(
+        blocks, doc.pages, order_repair=order_repair, is_vlm_parser=is_vlm
+    )
+    blocks = p4_fix_linebreaks_hyphens(blocks)
+    blocks = p5_merge_cross_blocks(blocks)
+    blocks = p6_build_section_hierarchy(blocks)
+    blocks = p7_detect_special_sections(blocks)
+    blocks = p8_bind_captions(blocks)
+    references = p9_parse_references(blocks)
+    blocks = p10_detect_language(blocks)
+    blocks = p11_expand_table_grid(blocks)
+    metadata = p13_extract_metadata(blocks, fallback_title=fallback_title)
+    quality = p14_compute_quality(pages, blocks, disagreement, p3_warnings)
+
+    return doc.model_copy(
+        update={
+            "pages": pages,
+            "blocks": blocks,
+            "metadata": metadata,
+            "references": references,
+            "quality": quality,
+        }
+    )

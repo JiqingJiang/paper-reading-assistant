@@ -812,6 +812,172 @@
         }
       }
     },
+    "/api/papers/{paper_id}/parsed": {
+      "get": {
+        "tags": [
+          "papers"
+        ],
+        "summary": "Get Paper Parsed",
+        "operationId": "get_paper_parsed_api_papers__paper_id__parsed_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "paper_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Paper Id"
+            }
+          },
+          {
+            "name": "pages",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated 0-based page indices",
+              "title": "Pages"
+            },
+            "description": "Comma-separated 0-based page indices"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParsedDocument"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/papers/{paper_id}/quality": {
+      "get": {
+        "tags": [
+          "papers"
+        ],
+        "summary": "Get Paper Quality",
+        "operationId": "get_paper_quality_api_papers__paper_id__quality_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "paper_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Paper Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParseQuality"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/papers/{paper_id}/pages/{page_index}/image": {
+      "get": {
+        "tags": [
+          "papers"
+        ],
+        "summary": "Get Paper Page Image",
+        "operationId": "get_paper_page_image_api_papers__paper_id__pages__page_index__image_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "paper_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Paper Id"
+            }
+          },
+          {
+            "name": "page_index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Page Index"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/collections": {
       "get": {
         "tags": [
@@ -1181,6 +1347,215 @@
         ],
         "title": "AuthTokenResponse"
       },
+      "BBox": {
+        "properties": {
+          "x0": {
+            "type": "number",
+            "title": "X0"
+          },
+          "y0": {
+            "type": "number",
+            "title": "Y0"
+          },
+          "x1": {
+            "type": "number",
+            "title": "X1"
+          },
+          "y1": {
+            "type": "number",
+            "title": "Y1"
+          }
+        },
+        "type": "object",
+        "required": [
+          "x0",
+          "y0",
+          "x1",
+          "y1"
+        ],
+        "title": "BBox",
+        "description": "PDF coordinate system: unit = point (1/72 inch), origin = top-left."
+      },
+      "Block": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/BlockType"
+          },
+          "order": {
+            "type": "integer",
+            "title": "Order"
+          },
+          "spans": {
+            "items": {
+              "$ref": "#/components/schemas/Span"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Spans"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "default": ""
+          },
+          "heading_level": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heading Level"
+          },
+          "section_path": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Section Path"
+          },
+          "lang": {
+            "type": "string",
+            "enum": [
+              "zh",
+              "en",
+              "mixed",
+              "other"
+            ],
+            "title": "Lang",
+            "default": "en"
+          },
+          "latex": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latex"
+          },
+          "table_html": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table Html"
+          },
+          "table_cells": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table Cells"
+          },
+          "image_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Path"
+          },
+          "caption_block_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption Block Id"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "source_parser": {
+            "type": "string",
+            "title": "Source Parser",
+            "default": "pymupdf"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "order",
+          "spans"
+        ],
+        "title": "Block"
+      },
+      "BlockType": {
+        "type": "string",
+        "enum": [
+          "title",
+          "heading",
+          "paragraph",
+          "list_item",
+          "abstract",
+          "keywords",
+          "author_info",
+          "table",
+          "table_caption",
+          "table_footnote",
+          "figure",
+          "figure_caption",
+          "equation",
+          "code",
+          "algorithm",
+          "footnote",
+          "reference_item",
+          "toc",
+          "page_header",
+          "page_footer",
+          "page_number"
+        ],
+        "title": "BlockType"
+      },
       "Body_upload_papers_api_papers_post": {
         "properties": {
           "files": {
@@ -1454,6 +1829,45 @@
         ],
         "title": "LoginRequest"
       },
+      "Page": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Index"
+          },
+          "width": {
+            "type": "number",
+            "title": "Width"
+          },
+          "height": {
+            "type": "number",
+            "title": "Height"
+          },
+          "image_path": {
+            "type": "string",
+            "title": "Image Path",
+            "default": ""
+          },
+          "is_ocr": {
+            "type": "boolean",
+            "title": "Is Ocr",
+            "default": false
+          },
+          "columns_detected": {
+            "type": "integer",
+            "title": "Columns Detected",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "width",
+          "height"
+        ],
+        "title": "Page"
+      },
       "PaginatedResponse_PaperSummary_": {
         "properties": {
           "items": {
@@ -1474,6 +1888,124 @@
           "total"
         ],
         "title": "PaginatedResponse[PaperSummary]"
+      },
+      "PaperMetadata": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "title_alt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title Alt"
+          },
+          "authors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Authors"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "venue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venue"
+          },
+          "doi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doi"
+          },
+          "arxiv_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arxiv Id"
+          },
+          "abstract": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abstract"
+          },
+          "abstract_alt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abstract Alt"
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keywords"
+          },
+          "lang": {
+            "type": "string",
+            "enum": [
+              "zh",
+              "en",
+              "mixed"
+            ],
+            "title": "Lang",
+            "default": "en"
+          }
+        },
+        "type": "object",
+        "title": "PaperMetadata"
       },
       "PaperStatusResponse": {
         "properties": {
@@ -2004,6 +2536,182 @@
         ],
         "title": "PaperUploadItemResult"
       },
+      "ParseQuality": {
+        "properties": {
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "default": 0
+          },
+          "ocr_pages": {
+            "type": "integer",
+            "title": "Ocr Pages",
+            "default": 0
+          },
+          "blocks_by_type": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Blocks By Type"
+          },
+          "garbled_ratio": {
+            "type": "number",
+            "title": "Garbled Ratio",
+            "default": 0.0
+          },
+          "order_disagreement": {
+            "type": "number",
+            "title": "Order Disagreement",
+            "default": 0.0
+          },
+          "empty_pages": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Empty Pages"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "default": 100.0
+          }
+        },
+        "type": "object",
+        "title": "ParseQuality"
+      },
+      "ParsedDocument": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version",
+            "default": "1.0"
+          },
+          "paper_id": {
+            "type": "string",
+            "title": "Paper Id"
+          },
+          "parser": {
+            "type": "string",
+            "title": "Parser"
+          },
+          "parser_version": {
+            "type": "string",
+            "title": "Parser Version"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/Page"
+            },
+            "type": "array",
+            "title": "Pages"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/Block"
+            },
+            "type": "array",
+            "title": "Blocks"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/PaperMetadata"
+          },
+          "references": {
+            "items": {
+              "$ref": "#/components/schemas/ReferenceEntry"
+            },
+            "type": "array",
+            "title": "References"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/ParseQuality"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paper_id",
+          "parser",
+          "parser_version"
+        ],
+        "title": "ParsedDocument"
+      },
+      "ReferenceEntry": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "raw_text": {
+            "type": "string",
+            "title": "Raw Text"
+          },
+          "authors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Authors"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "venue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venue"
+          },
+          "doi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doi"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seq",
+          "raw_text"
+        ],
+        "title": "ReferenceEntry"
+      },
       "RegisterRequest": {
         "properties": {
           "email": {
@@ -2059,6 +2767,25 @@
         },
         "type": "object",
         "title": "ReparseRequest"
+      },
+      "Span": {
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Page"
+          },
+          "bbox": {
+            "$ref": "#/components/schemas/BBox"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "bbox"
+        ],
+        "title": "Span",
+        "description": "Source location of a block (supports multi-column/cross-page merged blocks)."
       },
       "UserPublic": {
         "properties": {

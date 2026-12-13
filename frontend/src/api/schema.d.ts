@@ -246,6 +246,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/papers/{paper_id}/parsed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Paper Parsed */
+        get: operations["get_paper_parsed_api_papers__paper_id__parsed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/papers/{paper_id}/quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Paper Quality */
+        get: operations["get_paper_quality_api_papers__paper_id__quality_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/papers/{paper_id}/pages/{page_index}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Paper Page Image */
+        get: operations["get_paper_page_image_api_papers__paper_id__pages__page_index__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/collections": {
         parameters: {
             query?: never;
@@ -343,6 +394,69 @@ export interface components {
             expires_in: number;
             user: components["schemas"]["UserPublic"];
         };
+        /**
+         * BBox
+         * @description PDF coordinate system: unit = point (1/72 inch), origin = top-left.
+         */
+        BBox: {
+            /** X0 */
+            x0: number;
+            /** Y0 */
+            y0: number;
+            /** X1 */
+            x1: number;
+            /** Y1 */
+            y1: number;
+        };
+        /** Block */
+        Block: {
+            /** Id */
+            id: string;
+            type: components["schemas"]["BlockType"];
+            /** Order */
+            order: number;
+            /** Spans */
+            spans: components["schemas"]["Span"][];
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /** Heading Level */
+            heading_level?: number | null;
+            /** Section Path */
+            section_path?: string[];
+            /**
+             * Lang
+             * @default en
+             * @enum {string}
+             */
+            lang: "zh" | "en" | "mixed" | "other";
+            /** Latex */
+            latex?: string | null;
+            /** Table Html */
+            table_html?: string | null;
+            /** Table Cells */
+            table_cells?: string[][] | null;
+            /** Image Path */
+            image_path?: string | null;
+            /** Caption Block Id */
+            caption_block_id?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Confidence */
+            confidence?: number | null;
+            /**
+             * Source Parser
+             * @default pymupdf
+             */
+            source_parser: string;
+        };
+        /**
+         * BlockType
+         * @enum {string}
+         */
+        BlockType: "title" | "heading" | "paragraph" | "list_item" | "abstract" | "keywords" | "author_info" | "table" | "table_caption" | "table_footnote" | "figure" | "figure_caption" | "equation" | "code" | "algorithm" | "footnote" | "reference_item" | "toc" | "page_header" | "page_footer" | "page_number";
         /** Body_upload_papers_api_papers_post */
         Body_upload_papers_api_papers_post: {
             /** Files */
@@ -456,12 +570,65 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** Page */
+        Page: {
+            /** Index */
+            index: number;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /**
+             * Image Path
+             * @default
+             */
+            image_path: string;
+            /**
+             * Is Ocr
+             * @default false
+             */
+            is_ocr: boolean;
+            /**
+             * Columns Detected
+             * @default 1
+             */
+            columns_detected: number;
+        };
         /** PaginatedResponse[PaperSummary] */
         PaginatedResponse_PaperSummary_: {
             /** Items */
             items: components["schemas"]["PaperSummary"][];
             /** Total */
             total: number;
+        };
+        /** PaperMetadata */
+        PaperMetadata: {
+            /** Title */
+            title?: string | null;
+            /** Title Alt */
+            title_alt?: string | null;
+            /** Authors */
+            authors?: string[];
+            /** Year */
+            year?: number | null;
+            /** Venue */
+            venue?: string | null;
+            /** Doi */
+            doi?: string | null;
+            /** Arxiv Id */
+            arxiv_id?: string | null;
+            /** Abstract */
+            abstract?: string | null;
+            /** Abstract Alt */
+            abstract_alt?: string | null;
+            /** Keywords */
+            keywords?: string[];
+            /**
+             * Lang
+             * @default en
+             * @enum {string}
+             */
+            lang: "zh" | "en" | "mixed";
         };
         /** PaperStatusResponse */
         PaperStatusResponse: {
@@ -611,6 +778,81 @@ export interface components {
             /** Error Message */
             error_message?: string | null;
         };
+        /** ParseQuality */
+        ParseQuality: {
+            /**
+             * Pages
+             * @default 0
+             */
+            pages: number;
+            /**
+             * Ocr Pages
+             * @default 0
+             */
+            ocr_pages: number;
+            /** Blocks By Type */
+            blocks_by_type?: {
+                [key: string]: number;
+            };
+            /**
+             * Garbled Ratio
+             * @default 0
+             */
+            garbled_ratio: number;
+            /**
+             * Order Disagreement
+             * @default 0
+             */
+            order_disagreement: number;
+            /** Empty Pages */
+            empty_pages?: number[];
+            /** Warnings */
+            warnings?: string[];
+            /**
+             * Score
+             * @default 100
+             */
+            score: number;
+        };
+        /** ParsedDocument */
+        ParsedDocument: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Paper Id */
+            paper_id: string;
+            /** Parser */
+            parser: string;
+            /** Parser Version */
+            parser_version: string;
+            /** Pages */
+            pages?: components["schemas"]["Page"][];
+            /** Blocks */
+            blocks?: components["schemas"]["Block"][];
+            metadata?: components["schemas"]["PaperMetadata"];
+            /** References */
+            references?: components["schemas"]["ReferenceEntry"][];
+            quality?: components["schemas"]["ParseQuality"];
+        };
+        /** ReferenceEntry */
+        ReferenceEntry: {
+            /** Seq */
+            seq: number;
+            /** Raw Text */
+            raw_text: string;
+            /** Authors */
+            authors?: string[];
+            /** Title */
+            title?: string | null;
+            /** Year */
+            year?: number | null;
+            /** Venue */
+            venue?: string | null;
+            /** Doi */
+            doi?: string | null;
+        };
         /** RegisterRequest */
         RegisterRequest: {
             /**
@@ -633,6 +875,15 @@ export interface components {
              * @enum {string}
              */
             tier: "fast" | "standard" | "high";
+        };
+        /**
+         * Span
+         * @description Source location of a block (supports multi-column/cross-page merged blocks).
+         */
+        Span: {
+            /** Page */
+            page: number;
+            bbox: components["schemas"]["BBox"];
         };
         /** UserPublic */
         UserPublic: {
@@ -1180,6 +1431,103 @@ export interface operations {
             header?: never;
             path: {
                 paper_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_paper_parsed_api_papers__paper_id__parsed_get: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated 0-based page indices */
+                pages?: string | null;
+            };
+            header?: never;
+            path: {
+                paper_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParsedDocument"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_paper_quality_api_papers__paper_id__quality_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                paper_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParseQuality"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_paper_page_image_api_papers__paper_id__pages__page_index__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                paper_id: string;
+                page_index: number;
             };
             cookie?: never;
         };

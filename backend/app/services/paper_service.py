@@ -14,6 +14,7 @@ from app.config import Settings
 from app.db.base import new_uuid7
 from app.db.models import CollectionPaperORM, JobORM, PaperORM
 from app.domain.common import AppError, PaginatedResponse
+from app.domain.document import ParsedDocument, ParseQuality
 from app.domain.paper import (
     PaperStatusResponse,
     PaperSummary,
@@ -323,3 +324,35 @@ class PaperService:
         if not path.exists():
             raise AppError("FILE_MISSING", "原始 PDF 文件不存在。", 404)
         return path, paper.filename
+
+    def get_parsed_document(
+        self, user_id: str, paper_id: str, *, pages_filter: set[int] | None = None
+    ) -> ParsedDocument:
+        self._get_owned_paper(user_id, paper_id)
+        key = str(Path("papers") / paper_id / "parsed.json")
+        if not self.storage.exists(key):
+            raise AppError("PARSED_NOT_READY", "该论文尚未完成解析。", 404)
+        doc = ParsedDocument.model_validate_json(self.storage.read_text(key))
+        if pages_filter is not None:
+            doc = doc.model_copy(
+                update={
+                    "pages": [p for p in doc.pages if p.index in pages_filter],
+                    "blocks": [b for b in doc.blocks if b.spans[0].page in pages_filter],
+                }
+            )
+        return doc
+
+    def get_quality(self, user_id: str, paper_id: str) -> ParseQuality:
+        self._get_owned_paper(user_id, paper_id)
+        key = str(Path("papers") / paper_id / "quality.json")
+        if not self.storage.exists(key):
+            raise AppError("QUALITY_NOT_READY", "解析质量报告尚未生成。", 404)
+        return ParseQuality.model_validate_json(self.storage.read_text(key))
+
+    def get_page_image(self, user_id: str, paper_id: str, page_index: int) -> Path:
+        self._get_owned_paper(user_id, paper_id)
+        key = str(Path("papers") / paper_id / "pages" / f"{page_index:04d}.png")
+        path = self.storage.get_path(key)
+        if not path.exists():
+            raise AppError("PAGE_IMAGE_NOT_FOUND", "页面渲染图不存在。", 404)
+        return path

@@ -10,14 +10,20 @@ import socket
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 import structlog
+from sqlalchemy import delete
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.adapters.storage.local import LocalFileStorage
 from app.config import Settings, get_settings
-from app.db.models import PaperORM
+from app.db.base import new_uuid7
+from app.db.models import PaperORM, ReferenceORM
 from app.db.session import get_session_factory
+from app.domain.document import ParseOptions
 from app.domain.job import JobRecord
+from app.parsing.pipeline import ParsingPipeline
 from app.workers.queue import JobQueue
 
 logger = structlog.get_logger(__name__)
@@ -25,23 +31,104 @@ logger = structlog.get_logger(__name__)
 JobHandler = Callable[[Session, JobRecord], None]
 
 
-def _default_parse_handler(db: Session, job: JobRecord) -> None:
-    """M1 skeleton handler; replaced by MinerU + indexing pipeline in M2/M3."""
-    paper_id = str(job.payload.get("paper_id", ""))
-    paper = db.get(PaperORM, paper_id)
-    if paper is None:
-        return
-    paper.status = "parsing"
-    paper.status_detail = f"正在识别版面（第 1/{max(1, paper.page_count)} 页）"
-    paper.progress = 50
-    db.commit()
+def build_default_handlers(settings: Settings) -> dict[str, JobHandler]:
+    storage = LocalFileStorage(settings.data_dir)
+    pipeline = ParsingPipeline(settings)
 
-    paper.status = "ready"
-    paper.status_detail = "已完成（M1 骨架）"
-    paper.progress = 100
-    paper.parser = "skeleton"
-    paper.parser_version = "0.2.0"
-    db.commit()
+    def handle_parse(db: Session, job: JobRecord) -> None:
+        paper_id = str(job.payload.get("paper_id", ""))
+        paper = db.get(PaperORM, paper_id)
+        if paper is None:
+            return
+
+        pdf_path = storage.get_path(paper.storage_key)
+        if not pdf_path.exists():
+            paper.status = "failed"
+            paper.error_message = "原始 PDF 文件缺失，请重新上传。"
+            db.commit()
+            return
+
+        tier = str(job.payload.get("tier", paper.parse_tier or "standard"))
+        paper.status = "parsing"
+        paper.status_detail = f"正在识别版面（第 0/{max(1, paper.page_count)} 页）"
+        paper.progress = 5
+        paper.error_message = None
+        db.commit()
+
+        def on_progress(done_pages: int, total_pages: int) -> None:
+            pct = min(85, max(5, int(done_pages / max(1, total_pages) * 80) + 5))
+            paper.progress = pct
+            paper.status_detail = f"正在识别版面（第 {done_pages}/{total_pages} 页）"
+            db.commit()
+
+        try:
+            opts = ParseOptions(
+                tier=tier
+                if tier in {"fast", "standard", "high", "accurate", "baseline"}
+                else "standard",  # type: ignore[arg-type]
+                order_repair=settings.order_repair,
+            )
+            parsed = pipeline.parse_pdf(
+                paper_id,
+                pdf_path,
+                options=opts,
+                fallback_title=paper.title or Path(paper.filename).stem,
+                progress=on_progress,
+                persist_artifacts=True,
+            )
+
+            paper.parser = parsed.parser
+            paper.parser_version = parsed.parser_version
+            paper.page_count = len(parsed.pages) or paper.page_count
+            paper.quality_score = parsed.quality.score
+            paper.quality_report = parsed.quality.model_dump()
+
+            meta = parsed.metadata
+            if meta.title:
+                paper.title = meta.title
+            if meta.title_alt:
+                paper.title_alt = meta.title_alt
+            if meta.authors:
+                paper.authors = meta.authors
+            if meta.year:
+                paper.year = meta.year
+            if meta.venue:
+                paper.venue = meta.venue
+            if meta.doi:
+                paper.doi = meta.doi
+            if meta.arxiv_id:
+                paper.arxiv_id = meta.arxiv_id
+            if meta.abstract:
+                paper.abstract = meta.abstract
+            if meta.keywords:
+                paper.keywords = meta.keywords
+            paper.lang = meta.lang
+
+            # Idempotently replace references
+            db.execute(delete(ReferenceORM).where(ReferenceORM.paper_id == paper.id))
+            for ref in parsed.references:
+                db.add(
+                    ReferenceORM(
+                        id=new_uuid7(),
+                        paper_id=paper.id,
+                        seq=ref.seq,
+                        raw_text=ref.raw_text,
+                        parsed=ref.model_dump(),
+                    )
+                )
+
+            paper.status = "ready"
+            paper.status_detail = "解析完成"
+            paper.progress = 100
+            db.commit()
+        except Exception as exc:
+            paper.status = "failed"
+            paper.status_detail = "解析失败"
+            paper.error_message = str(exc)[:1000]
+            db.commit()
+            raise
+
+    return {"parse": handle_parse}
 
 
 class WorkerRunner:
@@ -57,7 +144,9 @@ class WorkerRunner:
         self.settings = settings
         default_id = f"{socket.gethostname()}-{os.getpid()}-{threading.get_ident()}"
         self.worker_id = worker_id or default_id
-        self.handlers: dict[str, JobHandler] = handlers or {"parse": _default_parse_handler}
+        self.handlers: dict[str, JobHandler] = (
+            handlers if handlers is not None else build_default_handlers(settings)
+        )
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
 
