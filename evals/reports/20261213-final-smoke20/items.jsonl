@@ -1,0 +1,20 @@
+{"item_id": "s01", "type": "factual", "question": "What layout problem degrades naive text extraction?", "answerable": true, "refused": false, "max_score": 0.8333, "used_tools": [], "latency_ms": 4}
+{"item_id": "s02", "type": "factual", "question": "How does the D1 pipeline restore reading order?", "answerable": true, "refused": false, "max_score": 0.6667, "used_tools": [], "latency_ms": 1}
+{"item_id": "s03", "type": "cross_lingual", "question": "这篇论文如何恢复双栏版面的阅读顺序？", "answerable": true, "refused": false, "max_score": 0.8333, "used_tools": [], "latency_ms": 2}
+{"item_id": "s04", "type": "factual", "question": "What does the abstract propose for scholarly PDFs?", "answerable": true, "refused": false, "max_score": 0.6667, "used_tools": [], "latency_ms": 1}
+{"item_id": "s05", "type": "unanswerable", "question": "论文在 ImageNet-22K 上的 Top-1 分类精度是多少？", "answerable": false, "refused": true, "max_score": 0.1667, "used_tools": [], "latency_ms": 1}
+{"item_id": "s06", "type": "factual", "question": "What representations does state-of-the-art retrieval combine?", "answerable": true, "refused": false, "max_score": 0.8333, "used_tools": [], "latency_ms": 1}
+{"item_id": "s07", "type": "cross_lingual", "question": "单栏预印本中的注意力公式是什么？", "answerable": true, "refused": true, "max_score": 0.3333, "used_tools": [], "latency_ms": 1}
+{"item_id": "s08", "type": "factual", "question": "What spans both columns in the middle of the D3 page?", "answerable": true, "refused": true, "max_score": 0.1667, "used_tools": [], "latency_ms": 0}
+{"item_id": "s09", "type": "factual", "question": "D4 中文期刊论文针对什么问题提出了什么方案？", "answerable": true, "refused": false, "max_score": 0.98, "used_tools": [], "latency_ms": 2}
+{"item_id": "s10", "type": "factual", "question": "D4 的实验结果表明什么？", "answerable": true, "refused": true, "max_score": 0.3333, "used_tools": [], "latency_ms": 2}
+{"item_id": "s11", "type": "factual", "question": "图 1 展示了什么内容？", "answerable": true, "refused": true, "max_score": 0.2, "used_tools": [], "latency_ms": 2}
+{"item_id": "s12", "type": "unanswerable", "question": "该论文的训练消耗了多少块 H100 GPU？", "answerable": false, "refused": true, "max_score": 0.0, "used_tools": [], "latency_ms": 1}
+{"item_id": "s13", "type": "factual", "question": "第一章绪论的研究背景指出研究者亟需什么工具？", "answerable": true, "refused": false, "max_score": 0.98, "used_tools": [], "latency_ms": 1}
+{"item_id": "s14", "type": "table_numeric", "question": "What is the Recall@8 of Hybrid + Rerank in Table 1?", "answerable": true, "refused": false, "max_score": 0.98, "used_tools": ["search_papers", "table_query"], "latency_ms": 46}
+{"item_id": "s15", "type": "table_numeric", "question": "Table 1 中 BM25 Baseline 的 Citation F1 是多少？", "answerable": true, "refused": false, "max_score": 0.98, "used_tools": ["search_papers", "table_query"], "latency_ms": 3}
+{"item_id": "s16", "type": "multihop", "question": "对比 Table 1 中 Hybrid + Rerank (0.89) 和 BM25 Baseline (0.62) 的 Recall@8 差值", "answerable": true, "refused": false, "max_score": 0.98, "used_tools": ["search_papers", "table_query"], "latency_ms": 3}
+{"item_id": "s17", "type": "table_numeric", "question": "Dense Only 方法在 Table 1 上的 MRR@10 是多少？", "answerable": true, "refused": false, "max_score": 0.98, "used_tools": ["search_papers", "table_query"], "latency_ms": 4}
+{"item_id": "s18", "type": "unanswerable", "question": "表 1 中 GPT-5 在 MMLU 上的得分是多少？", "answerable": false, "refused": true, "max_score": 0.1667, "used_tools": [], "latency_ms": 1}
+{"item_id": "s19", "type": "factual", "question": "What is the RRF scoring formula in Section 1?", "answerable": true, "refused": false, "max_score": 0.5, "used_tools": [], "latency_ms": 1}
+{"item_id": "s20", "type": "unanswerable", "question": "D8 论文在生物蛋白质折叠数据集 CASP15 上的误差是多少？", "answerable": false, "refused": true, "max_score": 0.0, "used_tools": [], "latency_ms": 1}

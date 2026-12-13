@@ -1,0 +1,13 @@
+# GPU override: docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.gpu.yml up -d
+services:
+  worker:
+    environment:
+      PARSE_CONCURRENCY: "2"
+      MINERU_BACKEND: hybrid
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
