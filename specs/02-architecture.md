@@ -94,7 +94,6 @@ flowchart TB
 ├── docs/
 │   ├── decisions/              # ADR
 │   ├── devlog/                 # 开发留痕
-│   ├── modules/                # 已实现模块的说明（随代码同步）
 │   └── tracks/                 # 求职/科研包装
 ├── backend/
 │   ├── pyproject.toml

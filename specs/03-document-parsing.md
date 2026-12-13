@@ -38,7 +38,7 @@ class DocumentParser(Protocol):
 
 `ParseOptions` 至少包含：`lang_hint`（auto/ch/en）、`force_ocr`、`enable_formula`、`enable_table`、`page_range`、`timeout_s`。
 
-> 实现提示：MinerU 的 CLI 参数、输出文件名与字段（如 `content_list.json`、`middle.json`）随版本变化。适配器开发前必须先用当期版本跑一次样例并记录真实输出结构，把**字段映射表**写进 `docs/modules/parsing.md`。坐标体系（像素/归一化/PDF 点）必须核实，并用"版面框叠加"可视化人工确认。中文公式识别等开关以官方文档为准。
+> 实现提示：MinerU 的 CLI 参数、输出文件名与字段（如 `content_list.json`、`middle.json`）随版本变化。适配器开发前必须先用当期版本跑一次样例并记录真实输出结构，把**字段映射表**记录在 M2 的 `docs/devlog/` 中并同步到适配器注释。坐标体系（像素/归一化/PDF 点）必须核实，并用"版面框叠加"可视化人工确认。中文公式识别等开关以官方文档为准。
 
 ## 3. 统一文档模型（`domain/document.py`）
 

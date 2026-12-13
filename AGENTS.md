@@ -16,24 +16,24 @@
 
 ---
 
-## 2. 两道停工授权红线（Hard Gates）
+## 2. SDD 开发与验收流程
 
-### Gate 1：先出 ExecPlan，批准后再改代码
-在进入任何里程碑或非琐碎任务编码前，**必须先只读调研并提交一份 `ExecPlan`**（≤ 1 页），包含：
+### 阶段一：编码前先对齐实现计划
+在进入任何里程碑或非琐碎任务编码前，**先阅读相关 `specs/` 并给出简明的实现计划**（≤ 1 页），包含：
 - 目标里程碑 / FR 编号与对应 spec 章节；
 - 计划新建/修改的文件清单；
 - 本次会编写的测试与验收命令；
 - 发现的任何 spec 模糊点或外部依赖版本差异（如 MinerU/LlamaIndex 当期 API）。
 
-**未获得人类明确批准前，禁止编写业务代码或安装依赖。**
+确认计划无误后再开始编写业务代码。
 
-### Gate 2：实测交账，批准后再合并/打 Tag
-每个里程碑或功能切片完成后，**必须提交实测交账单**，包含：
+### 阶段二：实测验证后再完成与打 Tag
+每个里程碑或功能切片完成后，**必须附带真实运行验证结果**，包含：
 - 实际运行命令与原始关键输出（`pytest`、`ruff`、`mypy`、`test_architecture_rules.py`、`vitest`/`playwright`、`smoke20` 等）；
 - UI 或解析可视化改动必须附真实截图路径（存入 `docs/devlog/assets/`）；
-- 对应的 `docs/devlog/YYYY-MM-DD-<topic>.md` 与 `docs/modules/<module>.md` 更新。
+- 对应的 `docs/devlog/YYYY-MM-DD-<topic>.md` 记录更新。
 
-**无真实运行输出禁止宣称"完成"；未获人类批准禁止 `git push` 或打里程碑 Tag。**
+**无真实运行输出禁止宣称"完成"；未获确认禁止 `git push` 或打里程碑 Tag。**
 
 ---
 
@@ -55,7 +55,7 @@
 ## 4. 留痕与 Git 规范
 
 1. **Devlog 留痕**：每个里程碑至少产出一篇 `docs/devlog/YYYY-MM-DD-m<N>-<slug>.md`，记录：做了什么、遇到的真实坑与解决办法（例如 MinerU 某版本字段差异）、测试与评测数据、截图索引。
-2. **模块活地图**：每落地一个核心模块，同步更新 `docs/modules/<module>.md`（记录真实数据流、外部依赖版本与字段映射），禁止写完代码不更新文档。
+2. **文档同步**：任何架构、数据模型、接口或关键字段映射变更，同步更新对应 `specs/` 或 `docs/decisions/ADR-*.md`，禁止代码与文档脱节。
 3. **Git 提交**：
    - 遵循 Conventional Commits：`spec|feat|fix|refactor|test|eval|docs|chore(<scope>): <摘要> [FR-xx]`；
    - 按原子任务频繁提交，禁止一个里程碑塞进 1 个巨型 commit；

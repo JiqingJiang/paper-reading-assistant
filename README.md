@@ -39,5 +39,5 @@
 
 ```text
 请先完整阅读 AGENTS.md 与 specs/ 全部文档，然后按 specs/11-milestones-and-acceptance.md
-从当前未完成的第一个里程碑开始，先提交该里程碑的 ExecPlan 给我审批，批准后再写代码。
+从当前未完成的第一个里程碑开始，先给出该里程碑的实现计划给我确认，确认后再开始写代码。
 ```
