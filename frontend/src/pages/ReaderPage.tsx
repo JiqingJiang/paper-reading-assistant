@@ -11,9 +11,10 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { api, type ParsedBlock } from "@/api/client";
+import { api, type CitationItem, type ParsedBlock } from "@/api/client";
 import { PdfPageCanvas, type HighlightBox } from "@/components/PdfPageCanvas";
 import { ParsedPanel } from "@/components/ParsedPanel";
+import { QaPanel } from "@/components/QaPanel";
 
 type RightTab = "qa" | "card" | "parsed" | "notes";
 
@@ -23,7 +24,7 @@ export function ReaderPage() {
   const [zoom, setZoom] = useState(1.0);
   const [showToc, setShowToc] = useState(true);
   const [showLayoutBoxes, setShowLayoutBoxes] = useState(false);
-  const [rightTab, setRightTab] = useState<RightTab>("parsed");
+  const [rightTab, setRightTab] = useState<RightTab>("qa");
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
   const [highlights, setHighlights] = useState<HighlightBox[]>([]);
 
@@ -76,6 +77,26 @@ export function ReaderPage() {
         key: `${blk.id}-${Date.now()}`,
       },
     ]);
+  };
+
+  const locateCitation = (cit: CitationItem) => {
+    const spans = cit.highlights ?? [];
+    if (spans.length === 0) {
+      setCurrentPage(cit.page_start ?? 0);
+      return;
+    }
+    setCurrentPage(spans[0].page);
+    const ts = Date.now();
+    setHighlights(
+      spans.map((sp, i) => ({
+        page: sp.page,
+        x0: sp.bbox.x0,
+        y0: sp.bbox.y0,
+        x1: sp.bbox.x1,
+        y1: sp.bbox.y1,
+        key: `cit-${cit.id}-${i}-${ts}`,
+      }))
+    );
   };
 
   if (loadingPaper) {
@@ -299,7 +320,13 @@ export function ReaderPage() {
           </div>
 
           <div className="flex-1 overflow-y-auto">
-            {rightTab === "parsed" ? (
+            {rightTab === "qa" ? (
+              <QaPanel
+                paperId={paper.id}
+                paperTitle={paper.title || paper.filename}
+                onLocateCitation={locateCitation}
+              />
+            ) : rightTab === "parsed" ? (
               loadingParsed ? (
                 <div className="p-4 text-xs text-ink-2">正在加载结构化解析结果…</div>
               ) : parsed ? (
@@ -313,7 +340,6 @@ export function ReaderPage() {
               )
             ) : (
               <div className="p-5 text-xs text-ink-2">
-                {rightTab === "qa" && "单篇带引用问答将在 M3 接入本面板。"}
                 {rightTab === "card" && "单篇速读卡将在 M4 接入本面板。"}
                 {rightTab === "notes" && "文献笔记将在 M4 接入本面板。"}
               </div>

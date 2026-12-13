@@ -23,6 +23,7 @@ from app.db.models import PaperORM, ReferenceORM
 from app.db.session import get_session_factory
 from app.domain.document import ParseOptions
 from app.domain.job import JobRecord
+from app.indexing.indexer import IndexingPipeline
 from app.parsing.pipeline import ParsingPipeline
 from app.workers.queue import JobQueue
 
@@ -34,6 +35,7 @@ JobHandler = Callable[[Session, JobRecord], None]
 def build_default_handlers(settings: Settings) -> dict[str, JobHandler]:
     storage = LocalFileStorage(settings.data_dir)
     pipeline = ParsingPipeline(settings)
+    indexer = IndexingPipeline(settings)
 
     def handle_parse(db: Session, job: JobRecord) -> None:
         paper_id = str(job.payload.get("paper_id", ""))
@@ -117,8 +119,17 @@ def build_default_handlers(settings: Settings) -> dict[str, JobHandler]:
                     )
                 )
 
+            paper.status = "indexing"
+            paper.status_detail = "正在建立结构感知索引"
+            paper.progress = 88
+            db.commit()
+
+            chunks = indexer.index_document(db, user_id=paper.user_id, doc=parsed)
+            if chunks:
+                paper.index_version = chunks[0].index_version
+
             paper.status = "ready"
-            paper.status_detail = "解析完成"
+            paper.status_detail = "可研读"
             paper.progress = 100
             db.commit()
         except Exception as exc:

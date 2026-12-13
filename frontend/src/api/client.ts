@@ -10,6 +10,39 @@ export type PaginatedPapers = components["schemas"]["PaginatedResponse_PaperSumm
 export type ParsedDocument = components["schemas"]["ParsedDocument"];
 export type ParsedBlock = components["schemas"]["Block"];
 export type ParseQuality = components["schemas"]["ParseQuality"];
+export type ChatSessionPublic = components["schemas"]["ChatSessionPublic"];
+export type ChatMessagePublic = components["schemas"]["ChatMessagePublic"];
+
+export interface CitationSpan {
+  page: number;
+  bbox: { x0: number; y0: number; x1: number; y1: number };
+}
+
+export interface CitationItem {
+  id: number;
+  chunk_id: string;
+  paper_id: string;
+  paper_short: string;
+  section_path?: string[];
+  page_start?: number;
+  snippet: string;
+  highlights?: CitationSpan[];
+  match_level?: "exact" | "fuzzy" | "block";
+}
+
+export interface AnswerSentenceItem {
+  idx: number;
+  text: string;
+  citation_ids: number[];
+  is_factual: boolean;
+}
+
+export interface SentenceVerdictItem {
+  sentence_idx: number;
+  label: "supported" | "partial" | "unsupported" | "uncited" | "unverified" | "not_required";
+  quotes: Array<Record<string, unknown>>;
+  reason?: string | null;
+}
 
 export class ApiClientError extends Error {
   code: string;
@@ -168,4 +201,75 @@ export const api = {
     }),
   removePaperFromCollection: (collectionId: string, paperId: string) =>
     apiRequest<void>(`/collections/${collectionId}/papers/${paperId}`, { method: "DELETE" }),
+  listChatSessions: () => apiRequest<ChatSessionPublic[]>("/chat/sessions"),
+  createChatSession: (payload: {
+    title?: string;
+    scope_type: "paper" | "collection" | "custom" | "library";
+    scope_ids: string[];
+    settings?: Record<string, unknown>;
+  }) =>
+    apiRequest<ChatSessionPublic>("/chat/sessions", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listChatMessages: (sessionId: string) =>
+    apiRequest<ChatMessagePublic[]>(`/chat/sessions/${sessionId}/messages`),
+  submitFeedback: (
+    messageId: string,
+    rating: "up" | "down" | "citation_error",
+    comment = ""
+  ) =>
+    apiRequest(`/chat/messages/${messageId}/feedback`, {
+      method: "POST",
+      body: JSON.stringify({ rating, comment, added_to_eval: rating === "citation_error" }),
+    }),
+  streamChatMessage: async (
+    sessionId: string,
+    payload: {
+      content: string;
+      mode?: "auto" | "fast" | "agentic";
+      strict?: boolean;
+      allow_general_knowledge?: boolean;
+    },
+    onEvent: (event: string, data: Record<string, unknown>) => void
+  ): Promise<void> => {
+    const token = useAuthStore.getState().accessToken;
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const res = await fetch(`/api/chat/sessions/${sessionId}/messages`, {
+      method: "POST",
+      headers,
+      credentials: "include",
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok || !res.body) {
+      throw await parseError(res);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    let currentEvent = "message";
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (line.startsWith("event:")) {
+          currentEvent = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          try {
+            const parsed = JSON.parse(line.slice(5).trim());
+            onEvent(currentEvent, parsed);
+          } catch {
+            // ignore malformed sse json
+          }
+        }
+      }
+    }
+  },
 };

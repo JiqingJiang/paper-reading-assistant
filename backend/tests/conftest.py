@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from app.api.deps import get_app_settings
 from app.config import Settings
 from app.db.session import init_db_engine, reset_db_engine
+from app.indexing.indexer import reset_vector_store
 from app.main import create_app
 
 
@@ -56,6 +57,8 @@ def test_settings(tmp_path: Path) -> Settings:
         secret_key="test-secret-key-at-least-32-bytes-long",
         database_url=f"sqlite:///{db_path}",
         data_dir=data_dir,
+        qdrant_mode="embedded",
+        qdrant_path=tmp_path / "qdrant",
         registration_mode="open",
         max_upload_size_mb=5,
         max_upload_pages=10,
@@ -70,4 +73,5 @@ def client(test_settings: Settings) -> Generator[TestClient, None, None]:
     app.dependency_overrides[get_app_settings] = lambda: test_settings
     with TestClient(app) as tc:
         yield tc
+    reset_vector_store()
     reset_db_engine()
