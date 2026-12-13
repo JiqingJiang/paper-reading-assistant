@@ -1,0 +1,10 @@
+name: default
+parser_tier: standard
+order_repair: auto
+chunk_strategy: structure
+include_context_header: true
+sparse_mode: bm25
+rerank_provider: api
+agent_mode: auto
+strict_mode: false
+refusal_threshold: 0.35
