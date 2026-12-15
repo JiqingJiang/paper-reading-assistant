@@ -24,7 +24,17 @@ from app.db.base import new_uuid7
 from app.db.models import PaperORM, UserORM
 from app.db.session import build_engine
 from app.domain.document import ParseOptions
-from app.evals.metrics import bootstrap_ci, mrr_score, ndcg_at_k, recall_at_k, token_f1
+from app.evals.metrics import (
+    answer_citation_gap,
+    bootstrap_ci,
+    citation_locate_rate,
+    citation_precision_score,
+    citation_recall_score,
+    mrr_score,
+    ndcg_at_k,
+    recall_at_k,
+    token_f1,
+)
 from app.evals.ragas_eval import run_ragas_evaluation
 from app.indexing.indexer import IndexingPipeline
 from app.parsing.pipeline import ParsingPipeline
@@ -197,6 +207,11 @@ def run_evaluation(
             ndcgs: list[float] = []
             f1s: list[float] = []
             cit_precs: list[float] = []
+            cit_recalls: list[float] = []
+            cit_supports: list[float] = []
+            cit_locates: list[float] = []
+            agent_steps_list: list[int] = []
+            agent_tokens_list: list[int] = []
             latencies: list[int] = []
             tp_ref, fp_ref, fn_ref = 0, 0, 0
             tool_hits: list[float] = []
@@ -242,6 +257,8 @@ def run_evaluation(
                     max_sc = agent_res.max_score
                     used_tools = [s.tool_name for s in agent_res.steps]
                     extra_obs = agent_res.extra_observations
+                    step_cnt = len(agent_res.steps)
+                    tok_used = agent_res.tokens_used
                 else:
                     r_res = retrieval.retrieve(
                         db,
@@ -255,6 +272,11 @@ def run_evaluation(
                     max_sc = r_res.max_score
                     used_tools = []
                     extra_obs = []
+                    step_cnt = 0
+                    tok_used = 0
+
+                agent_steps_list.append(step_cnt)
+                agent_tokens_list.append(tok_used)
 
                 refused = eval_settings.rerank_provider != "none" and (
                     not evs or max_sc < eval_settings.refusal_threshold
@@ -267,6 +289,9 @@ def run_evaluation(
                 ndcg = 0.0
                 f1 = 0.0
                 c_prec = 0.0
+                c_rec = 0.0
+                c_sup = 0.0
+                c_loc = 0.0
 
                 if not refused and evs:
                     if use_llm and llm_client.is_configured:
@@ -323,8 +348,29 @@ def run_evaluation(
                     _, sents, _ = parse_answer_sentences(pred_text, {e.evidence_id for e in evs})
                     verdicts = verifier.verify_sentences(sents, evs)
                     sup = sum(1 for v in verdicts if v.label in ("supported", "partial"))
-                    c_prec = sup / max(1, len(verdicts)) if verdicts else 0.0
+                    c_sup = round(sup / max(1, len(verdicts)), 4) if verdicts else 0.0
+                    cit_supports.append(c_sup)
+
+                    cited_ids = [cid for s in sents for cid in s.citation_ids]
+                    supported_ev_ids: set[int] = set()
+                    for s, v in zip(sents, verdicts, strict=False):
+                        if v.label in ("supported", "partial"):
+                            supported_ev_ids.update(s.citation_ids)
+                    c_prec = citation_precision_score(cited_ids, supported_ev_ids)
                     cit_precs.append(c_prec)
+
+                    ev_by_id = {e.evidence_id: e for e in evs}
+                    cited_texts = [ev_by_id[cid].chunk.text for cid in set(cited_ids) if cid in ev_by_id]
+                    c_rec = citation_recall_score(cited_texts, gold_ev_list)
+                    cit_recalls.append(c_rec)
+
+                    locate_statuses = [
+                        "located" if ev_by_id[cid].chunk.spans else "unlocated"
+                        for cid in set(cited_ids)
+                        if cid in ev_by_id
+                    ]
+                    c_loc = citation_locate_rate(locate_statuses)
+                    cit_locates.append(c_loc)
 
                     exp_tools = it.get("expected_tools") or []
                     if exp_tools:
@@ -332,12 +378,24 @@ def run_evaluation(
                         tool_hits.append(hit)
 
                     bucket = category_buckets.setdefault(
-                        q_type, {"recall": [], "all_recall": [], "mrr": [], "f1": []}
+                        q_type,
+                        {
+                            "recall": [],
+                            "all_recall": [],
+                            "mrr": [],
+                            "f1": [],
+                            "cit_support": [],
+                            "cit_recall": [],
+                            "cit_locate": [],
+                        },
                     )
                     bucket["recall"].append(r8)
                     bucket["all_recall"].append(all_r8)
                     bucket["mrr"].append(mrr)
                     bucket["f1"].append(f1)
+                    bucket["cit_support"].append(c_sup)
+                    bucket["cit_recall"].append(c_rec)
+                    bucket["cit_locate"].append(c_loc)
 
                     if use_ragas and pred_text and evs:
                         ragas_samples.append(
@@ -365,7 +423,12 @@ def run_evaluation(
                         "all_evidence_recall": all_r8 if answerable else None,
                         "mrr": mrr if answerable else None,
                         "answer_f1": f1 if answerable else None,
+                        "citation_support_rate": c_sup if answerable else None,
                         "citation_precision": c_prec if answerable else None,
+                        "citation_recall": c_rec if answerable else None,
+                        "citation_locate_rate": c_loc if answerable else None,
+                        "agent_steps": step_cnt,
+                        "agent_tokens_used": tok_used,
                         "used_tools": used_tools,
                         "pred_answer": pred_text[:600],
                         "gold_answer": gold_ans[:400],
@@ -411,6 +474,12 @@ def run_evaluation(
     ndcg_mean, _, _ = bootstrap_ci(ndcgs)
     f1_mean, f1_lo, f1_hi = bootstrap_ci(f1s)
     cp_mean, cp_lo, cp_hi = bootstrap_ci(cit_precs)
+    cr_mean, _, _ = bootstrap_ci(cit_recalls)
+    cs_mean, _, _ = bootstrap_ci(cit_supports)
+    cl_mean, _, _ = bootstrap_ci(cit_locates)
+    gap_val = answer_citation_gap(f1_mean, cs_mean)
+    sorted_lat = sorted(latencies)
+    p95_lat = sorted_lat[int(0.95 * (len(sorted_lat) - 1))] if sorted_lat else 0
 
     by_category = {
         cat: {
@@ -421,6 +490,15 @@ def run_evaluation(
             ),
             "mrr": round(sum(vals["mrr"]) / max(1, len(vals["mrr"])), 4),
             "answer_f1": round(sum(vals["f1"]) / max(1, len(vals["f1"])), 4),
+            "citation_support_rate": round(
+                sum(vals["cit_support"]) / max(1, len(vals["cit_support"])), 4
+            ),
+            "citation_recall": round(
+                sum(vals["cit_recall"]) / max(1, len(vals["cit_recall"])), 4
+            ),
+            "citation_locate_rate": round(
+                sum(vals["cit_locate"]) / max(1, len(vals["cit_locate"])), 4
+            ),
         }
         for cat, vals in sorted(category_buckets.items())
     }
@@ -435,11 +513,18 @@ def run_evaluation(
         "ndcg_at_8": ndcg_mean,
         "answer_f1": f1_mean,
         "answer_f1_ci": [f1_lo, f1_hi],
+        "citation_support_rate": cs_mean,
+        "answer_citation_gap": gap_val,
         "citation_precision": cp_mean,
         "citation_precision_ci": [cp_lo, cp_hi],
+        "citation_recall": cr_mean,
+        "citation_locate_rate": cl_mean,
         "refusal_f1": ref_f1,
         "tool_accuracy": round(sum(tool_hits) / len(tool_hits), 4) if tool_hits else 1.0,
+        "avg_agent_steps": round(sum(agent_steps_list) / max(1, len(agent_steps_list)), 2),
+        "avg_agent_tokens": int(sum(agent_tokens_list) / max(1, len(agent_tokens_list))),
         "avg_latency_ms": int(sum(latencies) / max(1, len(latencies))),
+        "p95_latency_ms": p95_lat,
         "item_count": len(detailed_items),
         "by_category": by_category,
         "ragas_enabled": bool(ragas_result.get("enabled")),
@@ -489,11 +574,16 @@ def run_evaluation(
 | All-Evidence Recall@8 | {all_r8_mean:.4f} | — |
 | MRR | {mrr_mean:.4f} | — |
 | nDCG@8 | {ndcg_mean:.4f} | — |
-| Answer F1 | {f1_mean:.4f} | [{f1_lo:.4f}, {f1_hi:.4f}] |
+| Answer F1 (Correctness) | {f1_mean:.4f} | [{f1_lo:.4f}, {f1_hi:.4f}] |
+| Citation Support Rate | {cs_mean:.4f} | — |
+| Answer-Citation Gap | {gap_val:.4f} | — |
 | Citation Precision | {cp_mean:.4f} | [{cp_lo:.4f}, {cp_hi:.4f}] |
+| Citation Recall | {cr_mean:.4f} | — |
+| Citation Locate Rate | {cl_mean:.4f} | — |
 | Refusal F1 | {ref_f1:.4f} | — |
 | Tool Accuracy | {metrics["tool_accuracy"]:.4f} | — |
-| Avg Latency | {metrics["avg_latency_ms"]} ms | — |
+| Avg Agent Steps | {metrics["avg_agent_steps"]:.2f} | — |
+| Avg / P95 Latency | {metrics["avg_latency_ms"]} ms / {p95_lat} ms | — |
 {ragas_rows}
 ## Per-Category Breakdown
 

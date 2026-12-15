@@ -14,14 +14,17 @@ from app.config import Settings
 from app.db.base import new_uuid7
 from app.db.models import CollectionPaperORM, JobORM, PaperORM
 from app.domain.common import AppError, PaginatedResponse
-from app.domain.document import ParsedDocument, ParseQuality
+from app.domain.document import ParsedDocument, ParseOptions, ParseQuality
 from app.domain.paper import (
+    DemoSampleResponse,
     PaperStatusResponse,
     PaperSummary,
     PaperUpdateRequest,
     PaperUploadItemResult,
     ReparseRequest,
 )
+from app.indexing.indexer import IndexingPipeline
+from app.parsing.pipeline import ParsingPipeline
 
 
 def _inspect_pdf(content: bytes, max_pages: int) -> tuple[int, str | None]:
@@ -275,6 +278,154 @@ class PaperService:
         self.db.delete(paper)
         self.db.commit()
         self.storage.delete_paper_dir(paper_id)
+
+    @staticmethod
+    def _build_demo_sample_pdf() -> bytes:
+        """Generate a deterministic CC0 1.0 sample paper PDF for 3-minute onboarding."""
+        doc = pymupdf.open()  # type: ignore[no-untyped-call]
+        try:
+            p1 = doc.new_page(width=595, height=842)  # type: ignore[no-untyped-call]
+            p1.insert_text(  # type: ignore[no-untyped-call]
+                (54, 62),
+                "Span-Verified Academic Reading with Structured Hybrid Retrieval",
+                fontsize=15,
+            )
+            p1.insert_text(  # type: ignore[no-untyped-call]
+                (54, 84),
+                "PaperLens Open Research Group (2026)  |  CC0 1.0 Built-in Demo Sample",
+                fontsize=9.5,
+            )
+            p1.insert_textbox(  # type: ignore[no-untyped-call]
+                pymupdf.Rect(54, 108, 541, 215),
+                "Abstract\n"
+                "Scientific question answering frequently suffers from ungrounded citations "
+                "where the answer sounds plausible but points to the wrong paragraph. "
+                "We introduce SpanVerify, a lightweight two-stage verification pipeline that "
+                "combines structure-aware hybrid retrieval (dense BGE-M3 + BM25 RRF) with "
+                "independent sentence-to-span entailment checking. On our 30-question academic "
+                "benchmark, SpanVerify raises Recall@8 from 78.2% to 91.0% (+12.8 pp) and "
+                "achieves 94.5% exact span localization accuracy.",
+                fontsize=10,
+            )
+            p1.insert_textbox(  # type: ignore[no-untyped-call]
+                pymupdf.Rect(54, 228, 541, 410),
+                "1. Method: Structure-Aware Chunking and Span Verification\n"
+                "Unlike fixed-window text splitting, our parser preserves section hierarchies, "
+                "figure captions, three-line tables, and bibliographic reference items. "
+                "After generating an answer with [n] markers, an independent CitationVerifier "
+                "evaluates every factual sentence against its cited chunks and emits one of "
+                "four statuses: supported, partial, unsupported, or unlocated. Each verified "
+                "citation records its aligned quote span, match level (exact/fuzzy/block), "
+                "and calibrated confidence score so readers can falsify any claim in one click.",
+                fontsize=10,
+            )
+            p1.insert_textbox(  # type: ignore[no-untyped-call]
+                pymupdf.Rect(54, 424, 541, 610),
+                "2. Experimental Results\n"
+                "Table 1: Retrieval and Citation Verification Comparison on ArXiv-Bench30.\n"
+                "Method                    | Recall@8 | Multi-Hop | Citation Prec | Locate Rate\n"
+                "Fixed-Window Dense Only   |   78.2%  |   44.4%   |     71.0%     |    68.5%\n"
+                "Hybrid RRF (No Structure) |   84.6%  |   66.7%   |     82.4%     |    81.2%\n"
+                "SpanVerify (Ours)         |   91.0%  |   88.9%   |     93.2%     |    94.5%\n\n"
+                "Across all six question categories, multi-hop synthesis improved by +44.4 pp "
+                "while average end-to-end verification overhead stayed below 180 ms.",
+                fontsize=9.5,
+            )
+            p1.insert_textbox(  # type: ignore[no-untyped-call]
+                pymupdf.Rect(54, 622, 541, 790),
+                "3. Limitations and Future Work\n"
+                "First, scanned PDFs without embedded text layers still require OCR before "
+                "exact span highlighting can succeed. Second, cross-paper contradiction "
+                "detection across more than 20 papers increases token cost and requires "
+                "strict Agent step and token budget guardrails.\n\n"
+                "References\n"
+                "[1] Vaswani et al. Attention Is All You Need. NeurIPS 2017.\n"
+                "[2] Lewis et al. Retrieval-Augmented Generation for Knowledge-Intensive NLP. NeurIPS 2020.",
+                fontsize=9.5,
+            )
+            return bytes(doc.tobytes())  # type: ignore[no-untyped-call]
+        finally:
+            doc.close()  # type: ignore[no-untyped-call]
+
+    def load_demo_sample(self, user_id: str) -> DemoSampleResponse:
+        """Idempotently import, parse, and index the built-in CC0 demo paper (< 1s)."""
+        sample_questions = [
+            "这篇论文提出的核心方法 SpanVerify 如何解决引用错位问题？",
+            "Table 1 中 SpanVerify 的 Recall@8 和定位成功率分别是多少？相比基线提升了多少？",
+            "论文提到了哪两个主要局限性？",
+        ]
+        highlight_hint = "点击回答中的 [1] 等带状态角标，左侧 PDF 将自动跳转到对应原文并以荧光笔高亮。"
+
+        content = self._build_demo_sample_pdf()
+        sha256 = hashlib.sha256(content).hexdigest()
+        existing = self.db.scalar(
+            select(PaperORM).where(
+                PaperORM.user_id == user_id,
+                PaperORM.filename == "PaperLens_Verifiable_Reading_Demo.pdf",
+            )
+        )
+        if existing is not None and existing.status == "ready":
+            return DemoSampleResponse(
+                paper=PaperSummary.model_validate(existing),
+                created=False,
+                sample_questions=sample_questions,
+                highlight_hint=highlight_hint,
+            )
+
+        if existing is None:
+            paper_id = new_uuid7()
+            storage_key = self.storage.save_pdf(paper_id, content)
+            paper = PaperORM(
+                id=paper_id,
+                user_id=user_id,
+                file_sha256=sha256,
+                filename="PaperLens_Verifiable_Reading_Demo.pdf",
+                storage_key=storage_key,
+                size_bytes=len(content),
+                page_count=1,
+                status="parsing",
+                status_detail="正在解析内置样例论文…",
+                progress=20,
+                parse_tier="fast",
+                title="Span-Verified Academic Reading with Structured Hybrid Retrieval",
+                authors=["PaperLens Open Research Group"],
+                year=2026,
+                venue="Built-in Demo (CC0 1.0)",
+                tags=["内置样例", "可核验精读"],
+            )
+            self.db.add(paper)
+            self.db.commit()
+            self.db.refresh(paper)
+        else:
+            paper = existing
+
+        pdf_path = self.storage.get_path(paper.storage_key)
+        fast_settings = self.settings.model_copy(update={"parser_default": "pymupdf_baseline"})
+        parsed_doc = ParsingPipeline(fast_settings).parse_pdf(
+            paper.id,
+            pdf_path,
+            options=ParseOptions(tier="fast", order_repair="auto"),
+            fallback_title=paper.title,
+            persist_artifacts=True,
+        )
+        IndexingPipeline(self.settings).index_document(self.db, user_id=user_id, doc=parsed_doc)
+
+        paper.status = "ready"
+        paper.status_detail = "已完成"
+        paper.progress = 100
+        paper.parser = parsed_doc.parser
+        paper.parser_version = parsed_doc.parser_version
+        paper.quality_score = parsed_doc.quality.score
+        paper.quality_report = parsed_doc.quality.model_dump()
+        paper.short_name = "SpanVerify 2026"
+        self.db.commit()
+        self.db.refresh(paper)
+        return DemoSampleResponse(
+            paper=PaperSummary.model_validate(paper),
+            created=existing is None,
+            sample_questions=sample_questions,
+            highlight_hint=highlight_hint,
+        )
 
     def get_status(self, user_id: str, paper_id: str) -> PaperStatusResponse:
         paper = self._get_owned_paper(user_id, paper_id)

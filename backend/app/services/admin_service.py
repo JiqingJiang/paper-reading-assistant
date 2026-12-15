@@ -10,6 +10,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.adapters.security import decrypt_secret, redact_secrets, validate_outbound_url
 from app.config import Settings
 from app.db.base import new_uuid7
 from app.db.models import (
@@ -103,9 +104,15 @@ class AdminEvalService:
         if not api_key:
             return {"ok": False, "message": "未填写 API Key（系统当前可运行在离线演示模式）。"}
         try:
+            safe_url = validate_outbound_url(
+                base_url, allow_private=self.settings.allow_private_outbound
+            )
+        except AppError as exc:
+            return {"ok": False, "message": exc.message}
+        try:
             with httpx.Client(timeout=10.0) as client:
                 r = client.post(
-                    f"{base_url.rstrip('/')}/chat/completions",
+                    f"{safe_url}/chat/completions",
                     headers={"Authorization": f"Bearer {api_key}"},
                     json={
                         "model": model,
@@ -115,9 +122,9 @@ class AdminEvalService:
                 )
                 if r.status_code == 200:
                     return {"ok": True, "message": f"模型 {model} 连通性测试通过。"}
-                return {"ok": False, "message": f"HTTP {r.status_code}: {r.text[:160]}"}
+                return {"ok": False, "message": f"HTTP {r.status_code}: {redact_secrets(r.text[:160])}"}
         except Exception as exc:
-            return {"ok": False, "message": f"连接失败：{exc}"}
+            return {"ok": False, "message": f"连接失败：{redact_secrets(str(exc)[:160])}"}
 
     # === Observability & Trace Monitoring ===
     def get_trace_metadata(self, message_id: str) -> dict[str, Any]:
@@ -359,11 +366,13 @@ class AdminEvalService:
             select(LLMProviderORM).where(LLMProviderORM.is_default.is_(True))
         ) or self.db.scalar(select(LLMProviderORM).order_by(LLMProviderORM.created_at.asc()))
         if provider and provider.api_key:
-            return {
-                "llm_base_url": provider.base_url,
-                "llm_api_key": provider.api_key,
-                "llm_model": provider.default_model or self.settings.llm_model,
-            }
+            plain_key = decrypt_secret(provider.api_key, self.settings.effective_encryption_key)
+            if plain_key:
+                return {
+                    "llm_base_url": provider.base_url,
+                    "llm_api_key": plain_key,
+                    "llm_model": provider.default_model or self.settings.llm_model,
+                }
         return {}
 
     def list_datasets(self) -> list[dict[str, Any]]:

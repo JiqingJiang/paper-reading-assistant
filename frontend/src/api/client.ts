@@ -15,6 +15,13 @@ export type ChatMessagePublic = components["schemas"]["ChatMessagePublic"];
 export type PaperCardPublic = components["schemas"]["PaperCardPublic"];
 export type NotePublic = components["schemas"]["NotePublic"];
 
+export interface DemoSampleResponse {
+  paper: PaperSummary;
+  created: boolean;
+  sample_questions: string[];
+  highlight_hint: string;
+}
+
 export interface CitationSpan {
   page: number;
   bbox: { x0: number; y0: number; x1: number; y1: number };
@@ -32,7 +39,12 @@ export interface CitationItem {
   page_start?: number;
   snippet: string;
   highlights?: CitationSpan[];
-  match_level?: "exact" | "fuzzy" | "block";
+  match_level?: "exact" | "fuzzy" | "block" | "none";
+  locate_status?: "located" | "fallback_block" | "unlocated";
+  verdict_label?: "supported" | "partial" | "unsupported" | "uncited" | "unverified" | "not_required";
+  confidence?: number;
+  aligned_quote?: string;
+  failure_reason?: string | null;
 }
 
 export interface AnswerSentenceItem {
@@ -47,6 +59,8 @@ export interface SentenceVerdictItem {
   label: "supported" | "partial" | "unsupported" | "uncited" | "unverified" | "not_required";
   quotes: Array<Record<string, unknown>>;
   reason?: string | null;
+  confidence?: number;
+  verification_method?: "llm_judge" | "lexical_entailment" | "rule";
 }
 
 export interface MethodologyStep {
@@ -229,6 +243,8 @@ export const api = {
     files.forEach((f) => fd.append("files", f));
     return apiRequest<PaperUploadBatchResponse>("/papers", { method: "POST", body: fd });
   },
+  loadDemoSample: () =>
+    apiRequest<DemoSampleResponse>("/papers/demo-sample", { method: "POST" }),
   deletePaper: (paperId: string) => apiRequest<void>(`/papers/${paperId}`, { method: "DELETE" }),
   updatePaper: (
     paperId: string,
@@ -317,11 +333,18 @@ export const api = {
   submitFeedback: (
     messageId: string,
     rating: "up" | "down" | "citation_error",
-    comment = ""
+    comment = "",
+    opts?: { citationId?: number; errorCategory?: string }
   ) =>
     apiRequest(`/chat/messages/${messageId}/feedback`, {
       method: "POST",
-      body: JSON.stringify({ rating, comment, added_to_eval: rating === "citation_error" }),
+      body: JSON.stringify({
+        rating,
+        comment,
+        added_to_eval: rating === "citation_error",
+        citation_id: opts?.citationId ?? null,
+        error_category: opts?.errorCategory ?? null,
+      }),
     }),
   getPaperCard: (paperId: string) => apiRequest<PaperCardPublic>(`/papers/${paperId}/card`),
   regeneratePaperCard: (paperId: string) =>

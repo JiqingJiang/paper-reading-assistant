@@ -10,6 +10,7 @@ from app.domain.auth import UserPublic
 from app.domain.common import PaginatedResponse
 from app.domain.document import ParsedDocument, ParseQuality
 from app.domain.paper import (
+    DemoSampleResponse,
     PaperStatusResponse,
     PaperSummary,
     PaperUpdateRequest,
@@ -33,6 +34,14 @@ async def upload_papers(
         payload.append((f.filename or "untitled.pdf", content))
     results = paper_service.upload_batch(current_user.id, payload)
     return PaperUploadBatchResponse(results=results)
+
+
+@router.post("/demo-sample", response_model=DemoSampleResponse, status_code=201)
+def load_demo_sample(
+    current_user: UserPublic = Depends(get_current_user),
+    paper_service: PaperService = Depends(get_paper_service),
+) -> DemoSampleResponse:
+    return paper_service.load_demo_sample(current_user.id)
 
 
 @router.get("", response_model=PaginatedResponse[PaperSummary])

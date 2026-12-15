@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.tools import AcademicToolKit
 from app.config import Settings
-from app.domain.agent import AgentPlan, AgentRunResult, AgentStep
+from app.domain.agent import AgentBudgetSnapshot, AgentPlan, AgentRunResult, AgentStep
 from app.domain.chunk import RetrievedChunk
 from app.retrieval.pipeline import RetrievalPipeline
 
@@ -281,13 +281,29 @@ class AgentRunner:
         for idx, ev in enumerate(final_state["evidences"][:12], start=1):
             reindexed.append(ev.model_copy(update={"evidence_id": idx}))
 
+        elapsed_ms = int((time.perf_counter() - final_state["start_ts"]) * 1000)
+        tokens_used = max(
+            0, self.settings.agent_token_budget - final_state["token_budget_remaining"]
+        )
         term: Literal["sufficient", "max_steps", "token_budget", "timeout", "error"] = "sufficient"
-        if final_state["step_count"] >= final_state["max_steps"]:
+        if final_state["steps"] and all(st.status == "error" for st in final_state["steps"]):
+            term = "error"
+        elif final_state["step_count"] >= final_state["max_steps"]:
             term = "max_steps"
         elif final_state["token_budget_remaining"] <= 0:
             term = "token_budget"
         elif (time.perf_counter() - final_state["start_ts"]) >= final_state["timeout_s"]:
             term = "timeout"
+
+        budget_snapshot = AgentBudgetSnapshot(
+            steps_used=final_state["step_count"],
+            max_steps=final_state["max_steps"],
+            tokens_used=tokens_used,
+            token_budget=self.settings.agent_token_budget,
+            elapsed_ms=elapsed_ms,
+            timeout_s=final_state["timeout_s"],
+            termination_reason=term,
+        )
 
         return AgentRunResult(
             mode="agentic",
@@ -297,4 +313,7 @@ class AgentRunner:
             extra_observations=final_state["extra_observations"],
             termination_reason=term,
             max_score=final_state["max_score"],
+            tokens_used=tokens_used,
+            elapsed_ms=elapsed_ms,
+            budget_snapshot=budget_snapshot,
         )

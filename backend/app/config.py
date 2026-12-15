@@ -32,6 +32,18 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = 14
     login_max_failures: int = 5
     login_lockout_minutes: int = 15
+    api_key_encryption_key: str = ""
+    allow_private_llm_endpoints: bool = True
+
+    @property
+    def effective_encryption_key(self) -> str:
+        return self.api_key_encryption_key.strip() or self.secret_key
+
+    @property
+    def allow_private_outbound(self) -> bool:
+        if self.app_env == "prod":
+            return False
+        return self.allow_private_llm_endpoints
 
     # 上传限制 (FR-03)
     max_upload_size_mb: int = 50

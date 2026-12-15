@@ -1,24 +1,41 @@
-"""Batch citation verifier with LLM JSON mode, offline entailment fallback, and strict mode (specs/05 §2)."""
+"""Batch citation verifier with LLM JSON mode, offline entailment fallback, and span-level aggregation."""
 
 from __future__ import annotations
 
 import json
 import re
+from typing import Any
 
 from app.adapters.llm.client import LLMClient
 from app.config import Settings
 from app.domain.chunk import RetrievedChunk
-from app.domain.citation import AnswerSentence, SentenceVerdict
+from app.domain.citation import AnswerSentence, SentenceVerdict, VerdictLabel
 from app.indexing.sparse import tokenize_multilingual
 from app.prompts.loader import load_prompt
 
+_VERDICT_SEVERITY: dict[VerdictLabel, int] = {
+    "unsupported": 4,
+    "partial": 3,
+    "supported": 2,
+    "unverified": 1,
+    "uncited": 1,
+    "not_required": 0,
+}
+
+_DEFAULT_LLM_CONFIDENCE: dict[str, float] = {
+    "supported": 0.92,
+    "partial": 0.62,
+    "unsupported": 0.18,
+    "unverified": 0.50,
+}
+
 
 def _best_matching_quote(sentence: str, evidence_text: str) -> str:
-    """Find the most overlapping contiguous span (<= 120 chars) from evidence_text."""
+    """Find the most overlapping contiguous span (<= 140 chars) from evidence_text."""
     s_toks = set(tokenize_multilingual(sentence))
     ev_sents = [x.strip() for x in re.split(r"(?<=[。！？.!?\n])\s*", evidence_text) if x.strip()]
     if not ev_sents:
-        return evidence_text[:100].strip()
+        return evidence_text[:120].strip()
 
     best = ev_sents[0]
     best_overlap = -1
@@ -28,7 +45,59 @@ def _best_matching_quote(sentence: str, evidence_text: str) -> str:
         if ov > best_overlap:
             best_overlap = ov
             best = cand
-    return best[:120].strip()
+    return best[:140].strip()
+
+
+def aggregate_citation_verdicts(
+    sentences: list[AnswerSentence],
+    verdicts: list[SentenceVerdict],
+) -> dict[int, dict[str, Any]]:
+    """Aggregate sentence-level verdicts onto each 1-based citation ID `[n]`.
+
+    Uses conservative severity precedence (`unsupported > partial > supported > unverified`)
+    so any unsupported usage of a citation surfaces clearly on that badge.
+    """
+    verdict_by_idx = {v.sentence_idx: v for v in verdicts}
+    agg: dict[int, dict[str, Any]] = {}
+
+    for sent in sentences:
+        v = verdict_by_idx.get(sent.idx)
+        if v is None:
+            continue
+        quotes_map: dict[int, str] = {}
+        for q_item in v.quotes:
+            try:
+                eid = int(q_item.get("evidence", 0))
+            except (TypeError, ValueError):
+                eid = 0
+            qt = str(q_item.get("quote", "")).strip()
+            if eid and qt and eid not in quotes_map:
+                quotes_map[eid] = qt
+
+        for cid in sent.citation_ids:
+            cur = agg.get(cid)
+            v_sev = _VERDICT_SEVERITY.get(v.label, 1)
+            quote = quotes_map.get(cid, "")
+            if cur is None:
+                agg[cid] = {
+                    "verdict_label": v.label,
+                    "confidence": round(float(v.confidence), 3),
+                    "aligned_quote": quote,
+                    "failure_reason": v.reason if v.label in ("unsupported", "partial") else None,
+                }
+            else:
+                cur_sev = _VERDICT_SEVERITY.get(cur["verdict_label"], 1)
+                if v_sev > cur_sev:
+                    cur["verdict_label"] = v.label
+                    cur["confidence"] = round(float(v.confidence), 3)
+                    if v.reason:
+                        cur["failure_reason"] = v.reason
+                elif v_sev == cur_sev:
+                    cur["confidence"] = round(min(float(cur["confidence"]), float(v.confidence)), 3)
+                if not cur["aligned_quote"] and quote:
+                    cur["aligned_quote"] = quote
+
+    return agg
 
 
 class CitationVerifier:
@@ -48,7 +117,13 @@ class CitationVerifier:
         for s in sentences:
             if not s.is_factual:
                 verdicts.append(
-                    SentenceVerdict(sentence_idx=s.idx, label="not_required", quotes=[])
+                    SentenceVerdict(
+                        sentence_idx=s.idx,
+                        label="not_required",
+                        quotes=[],
+                        confidence=1.0,
+                        verification_method="rule",
+                    )
                 )
             elif not s.citation_ids:
                 verdicts.append(
@@ -57,6 +132,8 @@ class CitationVerifier:
                         label="uncited",
                         quotes=[],
                         reason="事实陈述缺少原文引用",
+                        confidence=0.0,
+                        verification_method="rule",
                     )
                 )
             else:
@@ -107,11 +184,19 @@ class CitationVerifier:
                             label = str(item.get("label", "unverified"))
                             if label not in {"supported", "partial", "unsupported"}:
                                 label = "unverified"
+                            raw_conf = item.get("confidence")
+                            conf = (
+                                max(0.0, min(1.0, float(raw_conf)))
+                                if isinstance(raw_conf, (int, float))
+                                else _DEFAULT_LLM_CONFIDENCE.get(label, 0.5)
+                            )
                             llm_verdicts[s_idx] = SentenceVerdict(
                                 sentence_idx=s_idx,
                                 label=label,  # type: ignore[arg-type]
                                 quotes=list(item.get("quotes") or []),
                                 reason=item.get("reason"),
+                                confidence=round(conf, 3),
+                                verification_method="llm_judge",
                             )
                         break
                     except Exception:
@@ -121,7 +206,7 @@ class CitationVerifier:
             if s.idx in llm_verdicts:
                 verdicts.append(llm_verdicts[s.idx])
                 continue
-            # Offline lexical entailment fallback
+            # Offline lexical entailment fallback with calibrated confidence
             s_toks = set(tokenize_multilingual(s.text))
             combined_ev_text = " ".join(
                 ev_map[eid].chunk.text for eid in s.citation_ids if eid in ev_map
@@ -137,18 +222,23 @@ class CitationVerifier:
             if overlap_ratio >= 0.25:
                 label = "supported"
                 reason = None
+                confidence = min(0.95, round(0.65 + overlap_ratio * 0.45, 3))
             elif overlap_ratio >= 0.10:
                 label = "partial"
                 reason = "仅部分内容与所引原文直接重合"
+                confidence = round(0.35 + overlap_ratio * 1.2, 3)
             else:
                 label = "unsupported"
                 reason = "所引原文未直接支持该句陈述"
+                confidence = round(max(0.05, overlap_ratio * 2.0), 3)
             verdicts.append(
                 SentenceVerdict(
                     sentence_idx=s.idx,
                     label=label,  # type: ignore[arg-type]
                     quotes=[{"evidence": first_eid, "quote": quote}] if quote else [],
                     reason=reason,
+                    confidence=confidence,
+                    verification_method="lexical_entailment",
                 )
             )
 

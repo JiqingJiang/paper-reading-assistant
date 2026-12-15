@@ -21,6 +21,7 @@ from app.api.routers import (
     methodologies,
     papers,
     system,
+    telemetry,
     workflows,
 )
 from app.config import Settings, get_settings
@@ -119,6 +120,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(llm_providers.router, prefix="/api")
     app.include_router(workflows.router, prefix="/api")
     app.include_router(admin_evals.router, prefix="/api")
+    app.include_router(telemetry.router, prefix="/api")
     return app
 
 

@@ -20,7 +20,11 @@ from app.answering.context_manager import (
     update_session_memory_from_messages,
 )
 from app.answering.postprocess import parse_answer_sentences
-from app.answering.verifier import CitationVerifier, apply_strict_mode
+from app.answering.verifier import (
+    CitationVerifier,
+    aggregate_citation_verdicts,
+    apply_strict_mode,
+)
 from app.config import Settings
 from app.db.base import new_uuid7
 from app.db.models import (
@@ -47,7 +51,7 @@ from app.domain.citation import (
 )
 from app.domain.common import AppError
 from app.prompts.loader import load_prompt
-from app.retrieval.locator import locate_quote_in_pdf
+from app.retrieval.locator import locate_quote_with_diagnostics
 from app.retrieval.pipeline import RetrievalPipeline
 from app.services.llm_provider_service import LLMProviderService
 from app.services.methodology_service import MethodologyService, build_methodology_instruction
@@ -187,19 +191,29 @@ class ChatService:
         evidences: list[RetrievedChunk],
         quotes_by_ev: dict[int, str],
         paper_files: dict[str, str],
+        citation_verdicts: dict[int, dict[str, object]] | None = None,
     ) -> list[Citation]:
         citations: list[Citation] = []
+        cv_map = citation_verdicts or {}
         for ev in evidences:
-            quote = quotes_by_ev.get(ev.evidence_id, "")
+            cv = cv_map.get(ev.evidence_id, {})
+            quote = str(cv.get("aligned_quote") or quotes_by_ev.get(ev.evidence_id, "")).strip()
             storage_key = paper_files.get(ev.chunk.paper_id)
             pdf_path = self.storage.get_path(storage_key) if storage_key else None
-            highlights, match_level = locate_quote_in_pdf(pdf_path, quote, ev.chunk.spans)
+            highlights, match_level, locate_status, loc_reason = locate_quote_with_diagnostics(
+                pdf_path, quote, ev.chunk.spans
+            )
             asset_block_id = (
                 ev.chunk.block_ids[-1]
                 if ev.chunk.kind in ("figure", "table") and ev.chunk.block_ids
                 else None
             )
             table_md = ev.chunk.text if ev.chunk.kind == "table" else None
+            verdict_label = str(cv.get("verdict_label") or "unverified")
+            raw_conf = cv.get("confidence", 0.0)
+            confidence = float(raw_conf) if isinstance(raw_conf, (int, float)) else 0.0
+            verdict_reason = cv.get("failure_reason")
+            failure_reason = str(verdict_reason) if verdict_reason else loc_reason
             citations.append(
                 Citation(
                     id=ev.evidence_id,
@@ -214,6 +228,11 @@ class ChatService:
                     snippet=ev.chunk.text[:300],
                     highlights=highlights,
                     match_level=match_level,
+                    locate_status=locate_status,
+                    verdict_label=verdict_label,  # type: ignore[arg-type]
+                    confidence=confidence,
+                    aligned_quote=quote,
+                    failure_reason=failure_reason,
                 )
             )
         return citations
@@ -395,6 +414,7 @@ class ChatService:
         plan = decide_research_mode(standalone_query, len(paper_ids), requested_mode)
 
         agent_steps_dicts: list[dict[str, object]] = []
+        agent_budget_dict: dict[str, object] | None = None
         extra_obs: list[str] = []
         t_ret = time.perf_counter()
         agent_ms = 0
@@ -420,6 +440,9 @@ class ChatService:
             agent_steps_dicts = emitted_steps
             extra_obs = agent_res.extra_observations
             agent_ms = int((time.perf_counter() - t_ret) * 1000)
+            if agent_res.budget_snapshot is not None:
+                agent_budget_dict = agent_res.budget_snapshot.model_dump()
+                yield _sse_event("agent_summary", {"budget": agent_budget_dict})
             from app.domain.chunk import RetrievalResult
 
             retrieval_res = RetrievalResult(
@@ -600,9 +623,15 @@ class ChatService:
                 if eid and qt and eid not in quotes_by_ev:
                     quotes_by_ev[eid] = qt
 
+        citation_verdicts = aggregate_citation_verdicts(sentences, verdicts)
         papers_rows = self.db.scalars(select(PaperORM).where(PaperORM.id.in_(paper_ids))).all()
         paper_files = {p.id: p.storage_key for p in papers_rows}
-        citations = self._build_citations(retrieval_res.evidences, quotes_by_ev, paper_files)
+        citations = self._build_citations(
+            retrieval_res.evidences,
+            quotes_by_ev,
+            paper_files,
+            citation_verdicts=citation_verdicts,
+        )
         verify_ms = int((time.perf_counter() - t_verify) * 1000)
 
         final_content = cleaned_answer
@@ -696,6 +725,8 @@ class ChatService:
                 "thinking_depth": req.thinking_depth,
                 "thinking_text": thinking_text[:2000],
                 "agent_steps": agent_steps_dicts,
+                "agent_budget": agent_budget_dict,
+                "termination_reason": (agent_budget_dict or {}).get("termination_reason"),
                 "max_score": retrieval_res.max_score,
                 "invalid_citation_count": invalid_cit_count,
                 "evidence_chunk_ids": [e.chunk.id for e in retrieval_res.evidences],
@@ -737,6 +768,7 @@ class ChatService:
                 "memory_updated": memory_updated,
                 "usage": usage,
                 "timings_ms": full_timings,
+                "agent_budget": agent_budget_dict,
             },
         )
 
@@ -988,12 +1020,21 @@ class ChatService:
         if msg is None:
             raise AppError("MESSAGE_NOT_FOUND", "未找到该消息。", 404)
         self._get_owned_session(user_id, msg.session_id)
+        structured_parts: list[str] = []
+        if req.citation_id is not None:
+            structured_parts.append(f"[cite:{req.citation_id}]")
+        if req.error_category:
+            structured_parts.append(f"[cat:{req.error_category}]")
+        prefix = " ".join(structured_parts)
+        comment_text = req.comment.strip()
+        if prefix and not comment_text.startswith(prefix):
+            comment_text = f"{prefix} {comment_text}".strip()
         fb = FeedbackORM(
             id=new_uuid7(),
             message_id=message_id,
             user_id=user_id,
             rating=req.rating,
-            comment=req.comment.strip(),
+            comment=comment_text,
             added_to_eval=req.added_to_eval,
         )
         self.db.add(fb)

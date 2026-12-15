@@ -9,9 +9,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.document import Span
 
-MatchLevel = Literal["exact", "fuzzy", "block"]
+MatchLevel = Literal["exact", "fuzzy", "block", "none"]
+LocateStatus = Literal["located", "fallback_block", "unlocated"]
 VerdictLabel = Literal[
     "supported", "partial", "unsupported", "uncited", "unverified", "not_required"
+]
+VerificationMethod = Literal["llm_judge", "lexical_entailment", "rule"]
+CitationErrorCategory = Literal[
+    "wrong_span", "unsupported_claim", "unlocated", "wrong_paper", "other"
 ]
 
 
@@ -28,6 +33,11 @@ class Citation(BaseModel):
     snippet: str = ""
     highlights: list[Span] = Field(default_factory=list)
     match_level: MatchLevel = "block"
+    locate_status: LocateStatus = "fallback_block"
+    verdict_label: VerdictLabel = "unverified"
+    confidence: float = 0.0
+    aligned_quote: str = ""
+    failure_reason: str | None = None
 
 
 class AnswerSentence(BaseModel):
@@ -42,6 +52,8 @@ class SentenceVerdict(BaseModel):
     label: VerdictLabel
     quotes: list[dict[str, Any]] = Field(default_factory=list)
     reason: str | None = None
+    confidence: float = 0.0
+    verification_method: VerificationMethod = "lexical_entailment"
 
 
 class ChatSessionCreateRequest(BaseModel):
@@ -103,6 +115,8 @@ class FeedbackCreateRequest(BaseModel):
     rating: Literal["up", "down", "citation_error"]
     comment: str = Field(default="", max_length=2000)
     added_to_eval: bool = False
+    citation_id: int | None = None
+    error_category: CitationErrorCategory | None = None
 
 
 class FeedbackPublic(BaseModel):

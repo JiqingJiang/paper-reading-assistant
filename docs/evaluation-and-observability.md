@@ -58,7 +58,30 @@ PaperLens 将离线评测与在线链路监控整合在同一工作台（前端 
   - 决策与生成：Agent 工具调用轨迹、精读方法论、`thinking_text`、Prompt/Answer 预览与核验摘要。
 - **一键转坏例**（`POST /api/admin/traces/{message_id}/promote-to-eval`）：将发现的问题问答直接追加至 `evals/datasets/badcases/items.jsonl`，供后续回归验证。
 
-## 5. 常用评测复现命令
+## 5. 统一解析器版面回归套件
+
+为防止优化某类 PDF 解析逻辑时破坏其它版面，项目在 `backend/app/evals/parser_regression.py` 提供面向任意 `DocumentParser` 实现的 5 类合成版面回归门禁（CI 由 `tests/unit/test_parser_regression.py` 自动执行）：
+1. `two_column_reading_order`：双栏阅读顺序还原（左栏优先于右栏）
+2. `three_line_table`：学术三线表表头与核心数值完整保留
+3. `figure_caption_binding`：图表区域与 `Figure 1:` 图注完整提取
+4. `equation_preservation`：数学公式符号与参数定义保留
+5. `header_footer_denoising`：跨页页眉页脚去噪与正文完整保留
+
+## 6. 可核验性专项指标（拆分“答对”与“引对”）
+
+在 RAGAS 与传统检索指标之外，`app/evals/metrics.py` 与 `app/evals/runner.py` 新增一组面向“可核验精读”的核心指标，并按题型分层报告：
+- **`answer_f1` vs `citation_support_rate` & `answer_citation_gap`**：将答案正确性与引用支持度分开报告，显式暴露“答对了但引用错”的风险差值。
+- **`citation_precision` / `citation_recall` / `citation_locate_rate`**：分别度量引用角标的支持精确率、对标准证据的覆盖召回率，以及在 PDF 页面的成功定位率。
+- **成本与延迟分布**：统计 `avg_agent_steps`、`avg_agent_tokens`、`avg_latency_ms` 与 `p95_latency_ms`。
+
+## 7. 无打扰数据飞轮与持续优化闭环
+
+为了在不打扰用户正常阅读的前提下持续发现坏例并驱动迭代，系统构建了三段式数据飞轮：
+1. **静默隐式信号采集（`POST /api/telemetry/events`）**：前端 `src/api/telemetry.ts` 以批量非阻塞方式上报隐私脱敏后的行为事件（如点击角标时的定位/核验状态、一键存为笔记、首次体验样例加载等），后端通过白名单严格剔除任何文本原文与 PII。
+2. **自动坏例优先级分诊（`GET /api/admin/flywheel/overview`）**：后台实时聚合引用定位成功率、核验支持率、显式「标错」与隐式失败信号，自动按严重度排序产出待排查坏例候选池。
+3. **一键收割入回归集（`POST /api/admin/flywheel/harvest`）**：将高频引用错误或显式标错记录一键去重写入本地 `evals/datasets/badcases/items.jsonl`，配合离线评测脚本形成“线上使用 → 静默发现 → 回归验证 → 发布提升”的正向飞轮。
+
+## 8. 常用评测复现命令
 
 ```bash
 cd backend
@@ -69,6 +92,7 @@ uv run python -m app.evals.runner --dataset arxiv_bench30 --run-id arxiv30-struc
 # 2. 真大模型 + 官方 RAGAS 四项评分（使用设置页默认供应商或 .env 中的 LLM 配置）
 uv run python -m app.evals.runner --dataset arxiv_bench30 --run-id arxiv30-llm-ragas --use-llm --use-ragas
 
-# 3. smoke20 CI 回归门禁
+# 3. smoke20 CI 回归门禁 & 解析器版面回归门禁
 uv run python -m app.evals.run --dataset smoke20 --config evals/configs/default.yaml --gate
+uv run pytest tests/unit/test_parser_regression.py -q
 ```

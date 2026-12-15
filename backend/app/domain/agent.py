@@ -29,6 +29,18 @@ class AgentPlan(BaseModel):
     reason: str = ""
 
 
+class AgentBudgetSnapshot(BaseModel):
+    steps_used: int = 0
+    max_steps: int = 0
+    tokens_used: int = 0
+    token_budget: int = 0
+    elapsed_ms: int = 0
+    timeout_s: int = 0
+    termination_reason: Literal["sufficient", "max_steps", "token_budget", "timeout", "error"] = (
+        "sufficient"
+    )
+
+
 class AgentRunResult(BaseModel):
     mode: Literal["fast_rag", "agentic"]
     sub_questions: list[str] = Field(default_factory=list)
@@ -39,3 +51,6 @@ class AgentRunResult(BaseModel):
         "sufficient"
     )
     max_score: float = 0.0
+    tokens_used: int = 0
+    elapsed_ms: int = 0
+    budget_snapshot: AgentBudgetSnapshot | None = None

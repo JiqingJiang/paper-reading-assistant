@@ -104,3 +104,37 @@ def cohens_kappa(y_human: list[int], y_judge: list[int]) -> float:
     if pe >= 1.0:
         return 1.0
     return round((po - pe) / (1.0 - pe), 4)
+
+
+def citation_precision_score(cited_ids: list[int], supported_ids: set[int]) -> float:
+    """Fraction of cited evidence IDs that are verified as supported/partial."""
+    unique_cited = set(cited_ids)
+    if not unique_cited:
+        return 0.0
+    hits = sum(1 for cid in unique_cited if cid in supported_ids)
+    return round(hits / len(unique_cited), 4)
+
+
+def citation_recall_score(cited_texts: list[str], gold_evidences: list[str]) -> float:
+    """Fraction of gold evidence snippets actually covered by cited evidences."""
+    clean_gold = [g.strip().lower() for g in gold_evidences if g and g.strip()]
+    if not clean_gold:
+        return 1.0
+    if not cited_texts:
+        return 0.0
+    lowered = [t.lower() for t in cited_texts]
+    hits = sum(1 for g in clean_gold if any(g in t for t in lowered))
+    return round(hits / len(clean_gold), 4)
+
+
+def citation_locate_rate(locate_statuses: list[str]) -> float:
+    """Fraction of citations successfully located (exact/fuzzy or fallback) on PDF pages."""
+    if not locate_statuses:
+        return 0.0
+    located = sum(1 for st in locate_statuses if st in ("located", "fallback"))
+    return round(located / len(locate_statuses), 4)
+
+
+def answer_citation_gap(answer_correctness: float, citation_support: float) -> float:
+    """Positive gap flags 'right answer, wrong/unsupported citation' risk."""
+    return round(max(0.0, answer_correctness - citation_support), 4)

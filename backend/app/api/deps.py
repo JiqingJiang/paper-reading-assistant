@@ -19,6 +19,7 @@ from app.services.chat_service import ChatService
 from app.services.collection_service import CollectionService
 from app.services.methodology_service import MethodologyService
 from app.services.paper_service import PaperService
+from app.services.telemetry_service import TelemetryService
 from app.services.workflow_service import WorkflowService
 
 _bearer = HTTPBearer(auto_error=False)
@@ -73,6 +74,13 @@ def get_admin_eval_service(
     settings: Settings = Depends(get_app_settings),
 ) -> AdminEvalService:
     return AdminEvalService(db=db, settings=settings)
+
+
+def get_telemetry_service(
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+) -> TelemetryService:
+    return TelemetryService(db=db, settings=settings)
 
 
 def check_db_health(db: Session = Depends(get_db)) -> bool:

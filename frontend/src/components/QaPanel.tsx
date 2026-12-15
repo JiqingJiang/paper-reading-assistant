@@ -24,6 +24,7 @@ import {
   type MethodologyPublic,
   type SentenceVerdictItem,
 } from "@/api/client";
+import { trackEvent } from "@/api/telemetry";
 import {
   AppliedMethodologyBadge,
   RewrittenQueryBanner,
@@ -38,7 +39,7 @@ import {
   appendMediaMarkdownForNote,
   mergeChatItemsIntoNote,
 } from "@/components/CitationMediaStrip";
-import { MarkdownWithCitations } from "@/components/MarkdownWithCitations";
+import { MarkdownWithCitations, getCitationBadgeMeta } from "@/components/MarkdownWithCitations";
 import { MethodologyBar } from "@/components/MethodologyBar";
 import {
   MethodologyMentionPopover,
@@ -60,7 +61,26 @@ interface AgentStepItem {
   tool_name: string;
   observation_summary: string;
   latency_ms: number;
+  status?: "ok" | "empty" | "error";
 }
+
+interface AgentBudgetItem {
+  steps_used: number;
+  max_steps: number;
+  tokens_used: number;
+  token_budget: number;
+  elapsed_ms: number;
+  timeout_s: number;
+  termination_reason: "sufficient" | "max_steps" | "token_budget" | "timeout" | "error";
+}
+
+const TERMINATION_LABELS: Record<string, string> = {
+  sufficient: "证据充分",
+  max_steps: "达步数上限",
+  token_budget: "达 Token 上限",
+  timeout: "达耗时上限",
+  error: "执行异常",
+};
 
 interface UiMessage {
   id: string;
@@ -73,6 +93,8 @@ interface UiMessage {
   citations: CitationItem[];
   verdicts: SentenceVerdictItem[];
   agentSteps?: AgentStepItem[];
+  agentPlanReason?: string;
+  agentBudget?: AgentBudgetItem;
   feedbackGiven?: string;
   modelName?: string;
   thinkingText?: string;
@@ -137,6 +159,8 @@ export function QaPanel({
   const [sending, setSending] = useState(false);
   const [openSources, setOpenSources] = useState<Record<string, boolean>>({});
   const [openTimeline, setOpenTimeline] = useState<Record<string, boolean>>({});
+  const [flaggedCitations, setFlaggedCitations] = useState<Record<string, boolean>>({});
+  const [feedbackMap, setFeedbackMap] = useState<Record<string, string>>({});
   const [activeMethodology, setActiveMethodology] = useState<MethodologyPublic | null>(null);
   const [savedNoteIds, setSavedNoteIds] = useState<Record<string, boolean>>({});
   const [selectingForNote, setSelectingForNote] = useState(false);
@@ -178,6 +202,25 @@ export function QaPanel({
     window.setTimeout(() => textareaRef.current?.focus(), 0);
   };
 
+  const handleLocateWithTelemetry = useCallback(
+    (cit: CitationItem, msgId?: string) => {
+      trackEvent({
+        event_type: "citation_click",
+        paper_id: cit.paper_id || paperId,
+        session_id: sessionId,
+        message_id: msgId ?? null,
+        citation_id: cit.id,
+        meta: {
+          verdict_label: cit.verdict_label,
+          match_level: cit.match_level,
+          locate_status: cit.locate_status,
+        },
+      });
+      onLocateCitation(cit);
+    },
+    [onLocateCitation, paperId, sessionId]
+  );
+
   const handleSaveAsNote = async (msg: UiMessage) => {
     if (!msg.content || savedNoteIds[msg.id]) return;
     await api.createNote({
@@ -186,6 +229,12 @@ export function QaPanel({
       content_md: appendMediaMarkdownForNote(msg.content, msg.citations),
       source_ref: { citations: msg.citations },
       tags: ["单篇研读"],
+    });
+    trackEvent({
+      event_type: "answer_save_note",
+      paper_id: paperId,
+      session_id: sessionId,
+      message_id: msg.id,
     });
     setSavedNoteIds((prev) => ({ ...prev, [msg.id]: true }));
     setNoteNotice("已保存为本篇笔记");
@@ -397,9 +446,15 @@ export function QaPanel({
                   },
                 };
               }
+              if (event === "agent_plan") {
+                return { ...m, agentPlanReason: String(data.reason ?? "") };
+              }
               if (event === "agent_step") {
                 const step = data as unknown as AgentStepItem;
                 return { ...m, agentSteps: [...(m.agentSteps ?? []), step] };
+              }
+              if (event === "agent_summary" && data.budget) {
+                return { ...m, agentBudget: data.budget as AgentBudgetItem };
               }
               if (event === "thinking") {
                 return {
@@ -638,7 +693,7 @@ export function QaPanel({
                   />
                 )}
               <div className="space-y-2 max-w-[95%] flex-1 min-w-0">
-                {/* Collapsible Agentic research timeline (FR-18) */}
+                {/* Collapsible Agentic research timeline & budget guardrails (FR-18) */}
                 {msg.agentSteps && msg.agentSteps.length > 0 && (
                   <div className="border border-rule rounded-lg bg-[#f8fafc] text-xs">
                     <button
@@ -646,26 +701,60 @@ export function QaPanel({
                       onClick={() =>
                         setOpenTimeline((prev) => ({ ...prev, [msg.id]: !prev[msg.id] }))
                       }
-                      className="w-full px-2.5 py-1.5 flex items-center justify-between text-slate-700 hover:text-ink"
+                      className="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-slate-700 hover:text-ink"
                     >
-                      <span className="inline-flex items-center gap-1.5 font-medium">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                        <span>已执行 {msg.agentSteps.length} 步深度研究</span>
+                      <span className="inline-flex items-center gap-1.5 font-medium min-w-0 truncate">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            msg.agentBudget?.termination_reason === "error"
+                              ? "bg-red-500"
+                              : "bg-emerald-500"
+                          }`}
+                        />
+                        <span className="truncate">
+                          已执行 {msg.agentSteps.length}
+                          {msg.agentBudget ? `/${msg.agentBudget.max_steps}` : ""} 步深度研究
+                        </span>
+                        {msg.agentBudget && (
+                          <span className="text-[10px] font-normal text-ink-2 shrink-0">
+                            · ~{msg.agentBudget.tokens_used} tok · {msg.agentBudget.elapsed_ms}ms ·{" "}
+                            {TERMINATION_LABELS[msg.agentBudget.termination_reason] ||
+                              msg.agentBudget.termination_reason}
+                          </span>
+                        )}
                       </span>
                       {openTimeline[msg.id] ? (
-                        <ChevronDown className="w-3.5 h-3.5" />
+                        <ChevronDown className="w-3.5 h-3.5 shrink-0" />
                       ) : (
-                        <ChevronRight className="w-3.5 h-3.5" />
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
                       )}
                     </button>
                     {openTimeline[msg.id] && (
                       <div className="px-2.5 pb-2 space-y-1.5 border-t border-rule pt-1.5">
+                        {msg.agentPlanReason && (
+                          <div className="text-[11px] text-ink-2">
+                            触发原因：<span className="text-ink">{msg.agentPlanReason}</span>
+                          </div>
+                        )}
                         {msg.agentSteps.map((st) => (
-                          <div key={st.step_no} className="text-[11px] text-ink-2">
-                            <span className="font-medium text-ink">
-                              {st.step_no}. {st.tool_name}
-                            </span>{" "}
-                            · {st.observation_summary} ({st.latency_ms}ms)
+                          <div key={st.step_no} className="text-[11px] text-ink-2 flex items-start gap-1.5">
+                            <span
+                              className={`px-1 rounded text-[10px] shrink-0 ${
+                                st.status === "error"
+                                  ? "bg-red-50 text-unsupported border border-red-200"
+                                  : st.status === "empty"
+                                    ? "bg-amber-50 text-partial border border-amber-200"
+                                    : "bg-emerald-50 text-supported border border-emerald-200"
+                              }`}
+                            >
+                              {st.status === "error" ? "失败" : st.status === "empty" ? "无新增" : "正常"}
+                            </span>
+                            <span>
+                              <span className="font-medium text-ink">
+                                {st.step_no}. {st.tool_name}
+                              </span>{" "}
+                              · {st.observation_summary} ({st.latency_ms}ms)
+                            </span>
                           </div>
                         ))}
                       </div>
@@ -692,7 +781,7 @@ export function QaPanel({
                     content={msg.content}
                     citations={msg.citations}
                     verdicts={msg.verdicts}
-                    onLocateCitation={onLocateCitation}
+                    onLocateCitation={(cit) => handleLocateWithTelemetry(cit, msg.id)}
                     compact
                   />
                 )}
@@ -741,21 +830,89 @@ export function QaPanel({
                           <span>参考来源（{msg.citations.length}）</span>
                         </button>
                         {openSources[msg.id] && (
-                          <div className="mt-1.5 space-y-1">
-                            {msg.citations.map((c) => (
-                              <button
-                                key={c.id}
-                                type="button"
-                                onClick={() => onLocateCitation(c)}
-                                className="w-full text-left p-2 rounded-[6px] bg-paper hover:bg-accent-soft/60 border border-rule text-xs"
-                              >
-                                <div className="font-medium text-ink">
-                                  [{c.id}] {c.paper_short} · 第 {(c.page_start ?? 0) + 1} 页
-                                  {c.section_path?.length ? ` · ${c.section_path.join(" > ")}` : ""}
+                          <div className="mt-1.5 space-y-1.5">
+                            {msg.citations.map((c) => {
+                              const badge = getCitationBadgeMeta(c);
+                              const flagKey = `${msg.id}:${c.id}`;
+                              const isFlagged = Boolean(flaggedCitations[flagKey]);
+                              const matchLabel =
+                                c.match_level === "exact"
+                                  ? "精确句段"
+                                  : c.match_level === "fuzzy"
+                                    ? "模糊句段"
+                                    : c.match_level === "none"
+                                      ? "未定位"
+                                      : "段落级";
+                              return (
+                                <div
+                                  key={c.id}
+                                  className="p-2 rounded-[6px] bg-paper border border-rule text-xs space-y-1"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => onLocateCitation(c)}
+                                      className="font-medium text-ink hover:text-accent text-left truncate"
+                                    >
+                                      [{c.id}] {c.paper_short} · 第 {(c.page_start ?? 0) + 1} 页
+                                      {c.section_path?.length ? ` · ${c.section_path.join(" > ")}` : ""}
+                                    </button>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded text-[10px] border font-medium ${badge.pillClass}`}
+                                      >
+                                        {badge.label}
+                                        {typeof c.confidence === "number" && c.confidence > 0
+                                          ? ` ${Math.round(c.confidence * 100)}%`
+                                          : ""}
+                                      </span>
+                                      <span className="text-[10px] text-ink-2">{matchLabel}</span>
+                                      <button
+                                        type="button"
+                                        disabled={isFlagged}
+                                        onClick={() => {
+                                          setFlaggedCitations((prev) => ({ ...prev, [flagKey]: true }));
+                                          api
+                                            .submitFeedback(msg.id, "citation_error", c.aligned_quote || c.snippet.slice(0, 120), {
+                                              citationId: c.id,
+                                              errorCategory:
+                                                c.locate_status === "unlocated"
+                                                  ? "unlocated"
+                                                  : c.verdict_label === "unsupported"
+                                                    ? "unsupported_claim"
+                                                    : "wrong_span",
+                                            })
+                                            .catch(() => {});
+                                        }}
+                                        title="一键标记此引用错误并加入优化回归集"
+                                        className={`px-1.5 py-0.5 rounded text-[10px] border transition-colors ${
+                                          isFlagged
+                                            ? "border-amber-200 bg-amber-50 text-partial"
+                                            : "border-rule bg-sheet text-ink-2 hover:text-unsupported hover:border-unsupported/40"
+                                        }`}
+                                      >
+                                        {isFlagged ? "已标记" : "标错"}
+                                      </button>
+                                    </div>
+                                  </div>
+                                  {c.aligned_quote && (
+                                    <div className="text-[11px] text-ink bg-amber-50/60 border-l-2 border-amber-300 pl-2 py-0.5 line-clamp-2">
+                                      {c.aligned_quote}
+                                    </div>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => onLocateCitation(c)}
+                                    className="w-full text-left text-ink-2 hover:text-ink line-clamp-2"
+                                  >
+                                    {c.snippet}
+                                  </button>
+                                  {c.failure_reason && (
+                                    <div className="text-[10px] text-partial">原因：{c.failure_reason}</div>
+                                  )}
                                 </div>
-                                <div className="text-ink-2 line-clamp-2 mt-0.5">{c.snippet}</div>
-                              </button>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
                       </div>
@@ -779,8 +936,11 @@ export function QaPanel({
                       <span className="text-rule">|</span>
                       <button
                         type="button"
-                        onClick={() => api.submitFeedback(msg.id, "up")}
-                        className="inline-flex items-center gap-1 hover:text-accent"
+                        onClick={() => {
+                          setFeedbackMap((prev) => ({ ...prev, [msg.id]: "up" }));
+                          api.submitFeedback(msg.id, "up").catch(() => {});
+                        }}
+                        className={`inline-flex items-center gap-1 ${feedbackMap[msg.id] === "up" ? "text-accent font-medium" : "hover:text-accent"}`}
                         title="有帮助"
                       >
                         <ThumbsUp className="w-3.5 h-3.5" />
@@ -788,20 +948,26 @@ export function QaPanel({
                       </button>
                       <button
                         type="button"
-                        onClick={() => api.submitFeedback(msg.id, "down")}
-                        className="inline-flex items-center gap-1 hover:text-ink"
+                        onClick={() => {
+                          setFeedbackMap((prev) => ({ ...prev, [msg.id]: "down" }));
+                          api.submitFeedback(msg.id, "down").catch(() => {});
+                        }}
+                        className={`inline-flex items-center gap-1 ${feedbackMap[msg.id] === "down" ? "text-ink font-medium" : "hover:text-ink"}`}
                         title="无帮助"
                       >
                         <ThumbsDown className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => api.submitFeedback(msg.id, "citation_error")}
-                        className="inline-flex items-center gap-1 hover:text-unsupported"
+                        onClick={() => {
+                          setFeedbackMap((prev) => ({ ...prev, [msg.id]: "citation_error" }));
+                          api.submitFeedback(msg.id, "citation_error").catch(() => {});
+                        }}
+                        className={`inline-flex items-center gap-1 ${feedbackMap[msg.id] === "citation_error" ? "text-unsupported font-medium" : "hover:text-unsupported"}`}
                         title="反馈引用有误"
                       >
                         <AlertTriangle className="w-3.5 h-3.5" />
-                        <span>引用有误</span>
+                        <span>{feedbackMap[msg.id] === "citation_error" ? "已反馈" : "引用有误"}</span>
                       </button>
                       {msg.modelName && (
                         <span className="ml-auto font-mono text-[10px] text-ink-2/80">

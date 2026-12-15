@@ -380,3 +380,21 @@ class LLMProviderORM(TimestampMixin, Base):
     default_model: Mapped[str] = mapped_column(String(160), nullable=False, default="")
     disable_thinking: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class TelemetryEventORM(TimestampMixin, Base):
+    """Privacy-safe implicit behavioral telemetry for continuous quality monitoring."""
+
+    __tablename__ = "telemetry_events"
+    __table_args__ = (Index("ix_telemetry_type_created", "event_type", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    event_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    paper_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    session_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    message_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    citation_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    meta: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)

@@ -10,6 +10,12 @@ from sqlalchemy import Table, select, update
 from sqlalchemy.orm import Session
 
 from app.adapters.llm.client import LLMClient
+from app.adapters.security import (
+    decrypt_secret,
+    encrypt_secret,
+    redact_secrets,
+    validate_outbound_url,
+)
 from app.config import Settings
 from app.db.base import Base, new_uuid7
 from app.db.models import LLMProviderORM
@@ -65,16 +71,30 @@ class LLMProviderService:
         if bind is not None:
             Base.metadata.create_all(bind=bind, tables=[cast(Table, LLMProviderORM.__table__)])
 
+    def _encrypt_key(self, raw: str) -> str:
+        return encrypt_secret(raw, self.settings.effective_encryption_key)
+
+    def _decrypt_key(self, stored: str) -> str:
+        return decrypt_secret(stored, self.settings.effective_encryption_key)
+
+    def _validate_base_url(self, base_url: str) -> str:
+        return validate_outbound_url(
+            base_url,
+            allow_private=self.settings.allow_private_outbound,
+            resolve_dns=False,
+        )
+
     def _to_public(self, row: LLMProviderORM) -> LLMProviderPublic:
         models = _clean_models(list(row.models or []))
         default_model = row.default_model or (models[0] if models else "")
+        plain_key = self._decrypt_key(row.api_key or "")
         return LLMProviderPublic(
             id=row.id,
             name=row.name,
             provider_type=row.provider_type,
             base_url=row.base_url,
-            has_api_key=bool((row.api_key or "").strip()),
-            api_key_masked=mask_api_key(row.api_key or ""),
+            has_api_key=bool(plain_key),
+            api_key_masked=mask_api_key(plain_key),
             models=models,
             default_model=default_model,
             disable_thinking=bool(row.disable_thinking),
@@ -139,6 +159,7 @@ class LLMProviderService:
         models = _clean_models(req.models)
         if not models:
             raise AppError("INVALID_MODELS", "请至少配置一个模型名称。", 400)
+        safe_base_url = self._validate_base_url(req.base_url)
         default_model = req.default_model.strip() or models[0]
         if default_model not in models:
             models.insert(0, default_model)
@@ -151,8 +172,8 @@ class LLMProviderService:
             user_id=user_id,
             name=req.name.strip(),
             provider_type=req.provider_type.strip() or "openai_compatible",
-            base_url=req.base_url.strip().rstrip("/"),
-            api_key=req.api_key.strip(),
+            base_url=safe_base_url,
+            api_key=self._encrypt_key(req.api_key),
             models=models,
             default_model=default_model,
             disable_thinking=bool(req.disable_thinking),
@@ -173,9 +194,9 @@ class LLMProviderService:
         if req.provider_type is not None:
             row.provider_type = req.provider_type.strip() or "openai_compatible"
         if req.base_url is not None:
-            row.base_url = req.base_url.strip().rstrip("/")
+            row.base_url = self._validate_base_url(req.base_url)
         if req.api_key is not None:
-            row.api_key = req.api_key.strip()
+            row.api_key = self._encrypt_key(req.api_key)
         if req.models is not None:
             models = _clean_models(req.models)
             if not models:
@@ -260,7 +281,7 @@ class LLMProviderService:
                 self.settings,
                 provider_type=row.provider_type,
                 base_url=row.base_url,
-                api_key=row.api_key,
+                api_key=self._decrypt_key(row.api_key or ""),
                 model=chosen_model,
                 disable_thinking=bool(row.disable_thinking),
                 allow_empty_key=_allows_empty_key(row.provider_type, row.base_url),
@@ -301,7 +322,7 @@ class LLMProviderService:
             )
         except httpx.HTTPStatusError as exc:
             latency_ms = int((time.perf_counter() - t0) * 1000)
-            detail = exc.response.text[:160].strip()
+            detail = redact_secrets(exc.response.text[:160].strip())
             return LLMProviderTestResponse(
                 ok=False,
                 message=f"HTTP {exc.response.status_code}: {detail or exc.response.reason_phrase}",
@@ -311,7 +332,7 @@ class LLMProviderService:
             latency_ms = int((time.perf_counter() - t0) * 1000)
             return LLMProviderTestResponse(
                 ok=False,
-                message=f"连接失败：{str(exc)[:160]}",
+                message=f"连接失败：{redact_secrets(str(exc)[:160])}",
                 latency_ms=latency_ms,
             )
 
@@ -347,12 +368,13 @@ class LLMProviderService:
     def discover_models(
         self, user_id: str, req: LLMProviderDiscoverModelsRequest
     ) -> LLMProviderDiscoverModelsResponse:
-        base_url = req.base_url.strip().rstrip("/")
-        if not base_url.startswith(("http://", "https://")):
+        try:
+            base_url = self._validate_base_url(req.base_url)
+        except AppError as exc:
             return LLMProviderDiscoverModelsResponse(
                 ok=False,
                 models=[],
-                message="请先填写有效的 Base URL（以 http:// 或 https:// 开头）。",
+                message=exc.message,
             )
 
         ptype = (req.provider_type or "openai_compatible").strip().lower()
@@ -362,7 +384,7 @@ class LLMProviderService:
                 api_key = self.settings.llm_api_key.strip()
             else:
                 row = self._get_owned(user_id, req.provider_id)
-                api_key = (row.api_key or "").strip()
+                api_key = self._decrypt_key(row.api_key or "")
 
         if not api_key and not _allows_empty_key(ptype, base_url):
             return LLMProviderDiscoverModelsResponse(

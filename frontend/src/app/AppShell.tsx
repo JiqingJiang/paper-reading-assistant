@@ -73,11 +73,13 @@ export function AppShell() {
     navigate("/login");
   };
 
-  const navItems = [
+  const coreNavItems = [
     { to: "/library", label: zhCN.nav.library, icon: BookOpen },
-    { to: "/chat", label: zhCN.nav.chat, icon: MessageSquareText },
-    { to: "/methodologies", label: "方法论库", icon: Compass },
     { to: "/notes", label: zhCN.nav.notes, icon: StickyNote },
+  ];
+  const advancedNavItems = [
+    { to: "/chat", label: "多篇对比与问答", icon: MessageSquareText },
+    { to: "/methodologies", label: "精读方法论", icon: Compass },
   ];
 
   const userInitial = (user?.display_name || user?.email || "U").slice(0, 1).toUpperCase();
@@ -136,11 +138,36 @@ export function AppShell() {
         <nav className="flex-1 py-3 overflow-y-auto overflow-x-hidden">
           {navExpanded && (
             <div className="px-4 mb-1.5 text-[11px] font-medium text-ink-2/80 tracking-wide">
-              工作区
+              核心精读
             </div>
           )}
           <div className="space-y-1 px-2.5">
-            {navItems.map(({ to, label, icon: Icon }) => (
+            {coreNavItems.map(({ to, label, icon: Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                title={navExpanded ? undefined : label}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 px-2.5 py-2 rounded-lg text-[13.5px] transition-all ${
+                    isActive
+                      ? "bg-accent-soft text-accent font-medium shadow-[inset_0_0_0_1px_rgba(79,70,229,0.14)]"
+                      : "text-ink-2 hover:bg-paper hover:text-ink"
+                  } ${!navExpanded ? "justify-center" : ""}`
+                }
+              >
+                <Icon className="w-4 h-4 shrink-0" strokeWidth={1.85} />
+                {navExpanded && <span className="whitespace-nowrap">{label}</span>}
+              </NavLink>
+            ))}
+          </div>
+
+          {navExpanded && (
+            <div className="px-4 mt-4 mb-1.5 text-[11px] font-medium text-ink-2/80 tracking-wide">
+              进阶工作流
+            </div>
+          )}
+          <div className="space-y-1 px-2.5">
+            {advancedNavItems.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}

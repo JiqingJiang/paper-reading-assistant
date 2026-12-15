@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Upload,
@@ -13,8 +13,10 @@ import {
   Clock,
   FolderKanban,
   CloudUpload,
+  Sparkles,
 } from "lucide-react";
 import { api, type PaperSummary } from "@/api/client";
+import { trackEvent } from "@/api/telemetry";
 import { EditPaperModal } from "@/components/EditPaperModal";
 import { zhCN } from "@/i18n/zh-CN";
 
@@ -67,6 +69,7 @@ function PaperStatusCell({ paper }: { paper: PaperSummary }) {
 }
 
 export function LibraryPage() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
@@ -118,6 +121,19 @@ export function LibraryPage() {
         }))
       );
       queryClient.invalidateQueries({ queryKey: ["papers"] });
+    },
+  });
+
+  const demoSampleMutation = useMutation({
+    mutationFn: api.loadDemoSample,
+    onSuccess: (res) => {
+      trackEvent({
+        event_type: "onboarding_sample_loaded",
+        paper_id: res.paper.id,
+        meta: { source: "library_onboarding" },
+      });
+      queryClient.invalidateQueries({ queryKey: ["papers"] });
+      navigate(`/papers/${res.paper.id}`);
     },
   });
 
@@ -208,14 +224,25 @@ export function LibraryPage() {
             管理并精读你的学术 PDF 文献 · 点击任意标题进入三栏溯源阅读器
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg saas-brand-gradient hover:brightness-105 active:scale-[0.99] text-white text-sm font-medium shadow-btn-primary transition-all"
-        >
-          <Upload className="w-4 h-4" />
-          <span>上传 PDF</span>
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            disabled={demoSampleMutation.isPending}
+            onClick={() => demoSampleMutation.mutate()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-accent/35 bg-accent-soft/70 hover:bg-accent-soft text-accent text-sm font-medium transition-all disabled:opacity-50"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>{demoSampleMutation.isPending ? "正在载入样例…" : "体验样例论文"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg saas-brand-gradient hover:brightness-105 active:scale-[0.99] text-white text-sm font-medium shadow-btn-primary transition-all"
+          >
+            <Upload className="w-4 h-4" />
+            <span>上传 PDF</span>
+          </button>
+        </div>
         <input
           ref={fileInputRef}
           type="file"
@@ -390,19 +417,36 @@ export function LibraryPage() {
             </button>
           </div>
         ) : papers.length === 0 ? (
-          <div className="p-14 text-center">
+          <div className="p-10 max-w-xl mx-auto text-center">
             <div className="w-11 h-11 rounded-xl bg-accent-soft text-accent flex items-center justify-center mx-auto mb-3">
-              <FileText className="w-5 h-5" />
+              <Sparkles className="w-5 h-5" />
             </div>
-            <p className="text-sm font-medium text-ink mb-1">还没有上传学术论文</p>
-            <p className="text-xs text-ink-2 mb-4">{zhCN.library.emptyState}</p>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="px-4 py-2 rounded-lg saas-brand-gradient text-white text-xs font-medium shadow-btn-primary hover:brightness-105"
-            >
-              选择本地 PDF 上传
-            </button>
+            <p className="text-base font-semibold text-ink mb-1">
+              3 分钟体验「可核验论文精读」闭环
+            </p>
+            <p className="text-xs text-ink-2 leading-relaxed mb-5">
+              无需先配置模型 Key：点击下方一键载入内置样例论文，即可在离线模式下体验
+              <strong className="text-ink">「回答 → 带核验状态角标 [1]✓ → 点击回跳原文荧光笔高亮」</strong>
+              的完整溯源流程。
+            </p>
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                disabled={demoSampleMutation.isPending}
+                onClick={() => demoSampleMutation.mutate()}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg saas-brand-gradient text-white text-xs font-medium shadow-btn-primary hover:brightness-105 disabled:opacity-50"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{demoSampleMutation.isPending ? "正在生成并索引样例…" : "一键体验内置样例论文"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="px-4 py-2.5 rounded-lg border border-rule bg-sheet hover:bg-paper text-ink text-xs font-medium"
+              >
+                上传自己的 PDF
+              </button>
+            </div>
           </div>
         ) : (
           <table className="w-full text-left border-collapse">

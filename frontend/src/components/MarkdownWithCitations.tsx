@@ -18,6 +18,54 @@ const REASONING_TAG_STYLES: Record<string, string> = {
   通用知识: "bg-paper text-ink-2 border-rule",
 };
 
+export interface CitationBadgeMeta {
+  label: string;
+  symbol: string;
+  chipClass: string;
+  pillClass: string;
+}
+
+export function getCitationBadgeMeta(cit?: CitationItem): CitationBadgeMeta {
+  if (!cit || cit.locate_status === "unlocated" || cit.match_level === "none") {
+    return {
+      label: "无法定位",
+      symbol: "?",
+      chipClass: "bg-slate-100 text-slate-600 border-slate-300",
+      pillClass: "bg-slate-100 text-slate-600 border-slate-200",
+    };
+  }
+  if (cit.verdict_label === "unsupported") {
+    return {
+      label: "未支持",
+      symbol: "!",
+      chipClass: "bg-red-50 text-unsupported border-unsupported/40",
+      pillClass: "bg-red-50 text-unsupported border-red-200",
+    };
+  }
+  if (cit.verdict_label === "partial") {
+    return {
+      label: "部分支持",
+      symbol: "~",
+      chipClass: "bg-amber-50 text-partial border-partial/40",
+      pillClass: "bg-amber-50 text-partial border-amber-200",
+    };
+  }
+  if (cit.verdict_label === "supported") {
+    return {
+      label: "支持",
+      symbol: "✓",
+      chipClass: "bg-emerald-50 text-emerald-700 border-emerald-300/80",
+      pillClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    };
+  }
+  return {
+    label: "待核验",
+    symbol: "",
+    chipClass: "bg-accent-soft text-accent border-accent/30",
+    pillClass: "bg-accent-soft text-accent border-accent/25",
+  };
+}
+
 /**
  * Convert inline citation markers like [1], [1][8], [1, 2] and reasoning tags like
  * 〔批判推演〕 into markdown links (skipping fenced/inline code and regular links).
@@ -64,7 +112,7 @@ export function MarkdownWithCitations({
   const hasUnsupported = verdicts.some((v) => v.label === "unsupported");
   const hasPartial = verdicts.some((v) => v.label === "partial");
 
-  const chipClass = hasUnsupported
+  const fallbackChipClass = hasUnsupported
     ? "bg-red-50 text-unsupported border-unsupported/40"
     : hasPartial
       ? "bg-amber-50 text-partial border-partial/40"
@@ -173,6 +221,17 @@ export function MarkdownWithCitations({
             if (href && href.startsWith("#cite-")) {
               const num = Number(href.slice(6));
               const cit = citMap.get(num);
+              const badge = cit?.verdict_label || cit?.locate_status
+                ? getCitationBadgeMeta(cit)
+                : { label: "引用", symbol: "", chipClass: fallbackChipClass, pillClass: "" };
+              const confText =
+                cit && typeof cit.confidence === "number" && cit.confidence > 0
+                  ? ` · 置信度 ${Math.round(cit.confidence * 100)}%`
+                  : "";
+              const quotePreview = cit?.aligned_quote || cit?.snippet || "";
+              const titleText = cit
+                ? `[${num}] ${badge.label}${confText} · ${cit.paper_short} · 第 ${(cit.page_start ?? 0) + 1} 页\n${quotePreview}`
+                : `引用 ${num}`;
               return (
                 <button
                   type="button"
@@ -181,14 +240,11 @@ export function MarkdownWithCitations({
                     e.preventDefault();
                     if (cit) onLocateCitation(cit);
                   }}
-                  title={
-                    cit
-                      ? `[${num}] ${cit.paper_short} · 第 ${(cit.page_start ?? 0) + 1} 页\n${cit.snippet}`
-                      : `引用 ${num}`
-                  }
-                  className={`inline-flex items-center justify-center align-super text-[11px] leading-none px-1.5 py-0.5 mx-0.5 rounded-[4px] border font-sans font-medium cursor-pointer hover:opacity-80 disabled:opacity-50 disabled:cursor-default ${chipClass}`}
+                  title={titleText}
+                  className={`inline-flex items-center justify-center gap-0.5 align-super text-[11px] leading-none px-1.5 py-0.5 mx-0.5 rounded-[4px] border font-sans font-medium cursor-pointer hover:opacity-80 disabled:opacity-50 disabled:cursor-default ${badge.chipClass}`}
                 >
-                  {num}
+                  <span>{num}</span>
+                  {badge.symbol && <span className="text-[9px] opacity-85">{badge.symbol}</span>}
                 </button>
               );
             }

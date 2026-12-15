@@ -81,3 +81,10 @@ class PaperStatusResponse(BaseModel):
 
 class ReparseRequest(BaseModel):
     tier: Literal["fast", "standard", "high"] = "high"
+
+
+class DemoSampleResponse(BaseModel):
+    paper: PaperSummary
+    created: bool
+    sample_questions: list[str] = Field(default_factory=list)
+    highlight_hint: str = ""
