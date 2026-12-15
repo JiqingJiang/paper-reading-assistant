@@ -297,6 +297,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/papers/{paper_id}/blocks/{block_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Paper Block Image */
+        get: operations["get_paper_block_image_api_papers__paper_id__blocks__block_id__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/collections": {
         parameters: {
             query?: never;
@@ -404,6 +421,23 @@ export interface paths {
         patch: operations["update_session_api_chat_sessions__session_id__patch"];
         trace?: never;
     };
+    "/api/chat/sessions/{session_id}/memory/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Session Memory */
+        post: operations["refresh_session_memory_api_chat_sessions__session_id__memory_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chat/sessions/{session_id}/messages": {
         parameters: {
             query?: never;
@@ -433,6 +467,129 @@ export interface paths {
         put?: never;
         /** Submit Feedback */
         post: operations["submit_feedback_api_chat_messages__message_id__feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/methodologies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Methodologies */
+        get: operations["list_methodologies_api_methodologies_get"];
+        put?: never;
+        /** Create Methodology */
+        post: operations["create_methodology_api_methodologies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/methodologies/{methodology_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Methodology */
+        delete: operations["delete_methodology_api_methodologies__methodology_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Methodology */
+        patch: operations["update_methodology_api_methodologies__methodology_id__patch"];
+        trace?: never;
+    };
+    "/api/llm-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Llm Providers */
+        get: operations["list_llm_providers_api_llm_providers_get"];
+        put?: never;
+        /** Create Llm Provider */
+        post: operations["create_llm_provider_api_llm_providers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/llm-providers/discover-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discover Llm Models */
+        post: operations["discover_llm_models_api_llm_providers_discover_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/llm-providers/{provider_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Llm Provider */
+        delete: operations["delete_llm_provider_api_llm_providers__provider_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Llm Provider */
+        patch: operations["update_llm_provider_api_llm_providers__provider_id__patch"];
+        trace?: never;
+    };
+    "/api/llm-providers/{provider_id}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Default Llm Provider */
+        post: operations["set_default_llm_provider_api_llm_providers__provider_id__default_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/llm-providers/{provider_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Llm Provider */
+        post: operations["test_llm_provider_api_llm_providers__provider_id__test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -818,6 +975,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/traces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Traces */
+        get: operations["list_traces_api_admin_traces_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/traces/{message_id}": {
         parameters: {
             query?: never;
@@ -829,6 +1003,40 @@ export interface paths {
         get: operations["get_trace_api_admin_traces__message_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/traces/{message_id}/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Trace Detail */
+        get: operations["get_trace_detail_api_admin_traces__message_id__detail_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/traces/{message_id}/promote-to-eval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Promote Trace To Eval */
+        post: operations["promote_trace_to_eval_api_admin_traces__message_id__promote_to_eval_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -995,6 +1203,12 @@ export interface components {
             /** Mode */
             mode?: ("auto" | "fast" | "agentic") | null;
             /**
+             * Reasoning Mode
+             * @default grounded
+             * @enum {string}
+             */
+            reasoning_mode: "grounded" | "exploratory";
+            /**
              * Strict
              * @default false
              */
@@ -1004,6 +1218,22 @@ export interface components {
              * @default false
              */
             allow_general_knowledge: boolean;
+            /** Methodology Id */
+            methodology_id?: string | null;
+            /** Provider Id */
+            provider_id?: string | null;
+            /** Model */
+            model?: string | null;
+            /**
+             * Thinking Depth
+             * @default off
+             * @enum {string}
+             */
+            thinking_depth: "off" | "low" | "medium" | "high";
+            /** Note Ids */
+            note_ids?: string[] | null;
+            /** Note Draft Override */
+            note_draft_override?: string | null;
         };
         /** ChatMessagePublic */
         ChatMessagePublic: {
@@ -1055,7 +1285,7 @@ export interface components {
              * @default paper
              * @enum {string}
              */
-            scope_type: "paper" | "collection" | "custom" | "library";
+            scope_type: "paper" | "collection" | "custom" | "library" | "notes";
             /** Scope Ids */
             scope_ids?: string[];
             /** Settings */
@@ -1228,7 +1458,7 @@ export interface components {
         EvalRunCreateRequest: {
             /**
              * Dataset
-             * @default smoke20
+             * @default arxiv_bench30
              */
             dataset: string;
             /**
@@ -1317,6 +1547,149 @@ export interface components {
              */
             created_at: string;
         };
+        /** LLMProviderCreateRequest */
+        LLMProviderCreateRequest: {
+            /** Name */
+            name: string;
+            /**
+             * Provider Type
+             * @default openai_compatible
+             */
+            provider_type: string;
+            /** Base Url */
+            base_url: string;
+            /**
+             * Api Key
+             * @default
+             */
+            api_key: string;
+            /** Models */
+            models: string[];
+            /**
+             * Default Model
+             * @default
+             */
+            default_model: string;
+            /**
+             * Disable Thinking
+             * @default false
+             */
+            disable_thinking: boolean;
+            /**
+             * Is Default
+             * @default false
+             */
+            is_default: boolean;
+        };
+        /** LLMProviderDiscoverModelsRequest */
+        LLMProviderDiscoverModelsRequest: {
+            /**
+             * Provider Type
+             * @default openai_compatible
+             */
+            provider_type: string;
+            /** Base Url */
+            base_url: string;
+            /**
+             * Api Key
+             * @default
+             */
+            api_key: string;
+            /** Provider Id */
+            provider_id?: string | null;
+        };
+        /** LLMProviderDiscoverModelsResponse */
+        LLMProviderDiscoverModelsResponse: {
+            /** Ok */
+            ok: boolean;
+            /** Models */
+            models?: string[];
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+        };
+        /** LLMProviderPublic */
+        LLMProviderPublic: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Provider Type
+             * @default openai_compatible
+             */
+            provider_type: string;
+            /** Base Url */
+            base_url: string;
+            /**
+             * Has Api Key
+             * @default false
+             */
+            has_api_key: boolean;
+            /**
+             * Api Key Masked
+             * @default
+             */
+            api_key_masked: string;
+            /** Models */
+            models?: string[];
+            /** Default Model */
+            default_model: string;
+            /**
+             * Disable Thinking
+             * @default false
+             */
+            disable_thinking: boolean;
+            /**
+             * Is Default
+             * @default false
+             */
+            is_default: boolean;
+            /**
+             * Is System Env
+             * @default false
+             */
+            is_system_env: boolean;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** LLMProviderTestRequest */
+        LLMProviderTestRequest: {
+            /** Model */
+            model?: string | null;
+        };
+        /** LLMProviderTestResponse */
+        LLMProviderTestResponse: {
+            /** Ok */
+            ok: boolean;
+            /** Message */
+            message: string;
+            /** Latency Ms */
+            latency_ms?: number | null;
+        };
+        /** LLMProviderUpdateRequest */
+        LLMProviderUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Provider Type */
+            provider_type?: string | null;
+            /** Base Url */
+            base_url?: string | null;
+            /** Api Key */
+            api_key?: string | null;
+            /** Models */
+            models?: string[] | null;
+            /** Default Model */
+            default_model?: string | null;
+            /** Disable Thinking */
+            disable_thinking?: boolean | null;
+            /** Is Default */
+            is_default?: boolean | null;
+        };
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -1326,6 +1699,102 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /** MethodologyCreateRequest */
+        MethodologyCreateRequest: {
+            /** Name */
+            name: string;
+            /**
+             * Scope
+             * @default both
+             * @enum {string}
+             */
+            scope: "paper" | "multi" | "both";
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Default Prompt
+             * @default
+             */
+            default_prompt: string;
+            /**
+             * Recommended Mode
+             * @default auto
+             * @enum {string}
+             */
+            recommended_mode: "auto" | "fast" | "agentic";
+            /** Steps */
+            steps: components["schemas"]["MethodologyStep"][];
+            /**
+             * System Hint
+             * @default
+             */
+            system_hint: string;
+        };
+        /** MethodologyPublic */
+        MethodologyPublic: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "paper" | "multi" | "both";
+            /** Description */
+            description: string;
+            /** Default Prompt */
+            default_prompt: string;
+            /**
+             * Recommended Mode
+             * @default auto
+             * @enum {string}
+             */
+            recommended_mode: "auto" | "fast" | "agentic";
+            /** Steps */
+            steps?: components["schemas"]["MethodologyStep"][];
+            /**
+             * System Hint
+             * @default
+             */
+            system_hint: string;
+            /**
+             * Is Builtin
+             * @default false
+             */
+            is_builtin: boolean;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** MethodologyStep */
+        MethodologyStep: {
+            /** Title */
+            title: string;
+            /** Question */
+            question: string;
+        };
+        /** MethodologyUpdateRequest */
+        MethodologyUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Scope */
+            scope?: ("paper" | "multi" | "both") | null;
+            /** Description */
+            description?: string | null;
+            /** Default Prompt */
+            default_prompt?: string | null;
+            /** Recommended Mode */
+            recommended_mode?: ("auto" | "fast" | "agentic") | null;
+            /** Steps */
+            steps?: components["schemas"]["MethodologyStep"][] | null;
+            /** System Hint */
+            system_hint?: string | null;
         };
         /** ModelTestRequest */
         ModelTestRequest: {
@@ -1397,6 +1866,14 @@ export interface components {
             content_md?: string | null;
             /** Tags */
             tags?: string[] | null;
+            /** Paper Id */
+            paper_id?: string | null;
+            /** Collection Id */
+            collection_id?: string | null;
+            /** Source Ref */
+            source_ref?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** Page */
         Page: {
@@ -1694,6 +2171,19 @@ export interface components {
             /** References */
             references?: components["schemas"]["ReferenceEntry"][];
             quality?: components["schemas"]["ParseQuality"];
+        };
+        /** PromoteTraceRequest */
+        PromoteTraceRequest: {
+            /**
+             * Gold Answer
+             * @default
+             */
+            gold_answer: string;
+            /**
+             * Type
+             * @default factual
+             */
+            type: string;
         };
         /** QuickAskRequest */
         QuickAskRequest: {
@@ -2501,6 +2991,38 @@ export interface operations {
             };
         };
     };
+    get_paper_block_image_api_papers__paper_id__blocks__block_id__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                paper_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_collections_api_collections_get: {
         parameters: {
             query?: never;
@@ -2831,6 +3353,37 @@ export interface operations {
             };
         };
     };
+    refresh_session_memory_api_chat_sessions__session_id__memory_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatSessionPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_messages_api_chat_sessions__session_id__messages_get: {
         parameters: {
             query?: never;
@@ -2919,6 +3472,350 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedbackPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_methodologies_api_methodologies_get: {
+        parameters: {
+            query?: {
+                scope?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MethodologyPublic"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_methodology_api_methodologies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MethodologyCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MethodologyPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_methodology_api_methodologies__methodology_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                methodology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_methodology_api_methodologies__methodology_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                methodology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MethodologyUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MethodologyPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_llm_providers_api_llm_providers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LLMProviderPublic"][];
+                };
+            };
+        };
+    };
+    create_llm_provider_api_llm_providers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LLMProviderCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LLMProviderPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discover_llm_models_api_llm_providers_discover_models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LLMProviderDiscoverModelsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LLMProviderDiscoverModelsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_llm_provider_api_llm_providers__provider_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_llm_provider_api_llm_providers__provider_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LLMProviderUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LLMProviderPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_default_llm_provider_api_llm_providers__provider_id__default_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LLMProviderPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_llm_provider_api_llm_providers__provider_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LLMProviderTestRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LLMProviderTestResponse"];
                 };
             };
             /** @description Validation Error */
@@ -3763,6 +4660,41 @@ export interface operations {
             };
         };
     };
+    list_traces_api_admin_traces_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                route?: string | null;
+                status?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_trace_api_admin_traces__message_id__get: {
         parameters: {
             query?: never;
@@ -3776,6 +4708,76 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_trace_detail_api_admin_traces__message_id__detail_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    promote_trace_to_eval_api_admin_traces__message_id__promote_to_eval_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoteTraceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

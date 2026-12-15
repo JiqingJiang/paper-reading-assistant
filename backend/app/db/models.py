@@ -380,5 +380,3 @@ class LLMProviderORM(TimestampMixin, Base):
     default_model: Mapped[str] = mapped_column(String(160), nullable=False, default="")
     disable_thinking: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-
-

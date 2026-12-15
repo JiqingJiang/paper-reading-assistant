@@ -254,14 +254,10 @@ def update_session_memory_from_messages(
 
     existing_summary = str(settings_dict.get("rolling_summary") or "").strip()
     existing_pins = [
-        str(x).strip()
-        for x in (settings_dict.get("pinned_notes") or [])
-        if str(x).strip()
+        str(x).strip() for x in (settings_dict.get("pinned_notes") or []) if str(x).strip()
     ]
     dismissed_pins = {
-        str(x).strip()
-        for x in (settings_dict.get("dismissed_pins") or [])
-        if str(x).strip()
+        str(x).strip() for x in (settings_dict.get("dismissed_pins") or []) if str(x).strip()
     }
 
     recent_window = valid_msgs[-8:]
@@ -313,7 +309,9 @@ def update_session_memory_from_messages(
 
     # Deterministic fallback when offline or LLM returned unparseable output
     if not next_summary:
-        user_qs = [m.content.strip().replace("\n", " ")[:80] for m in recent_window if m.role == "user"]
+        user_qs = [
+            m.content.strip().replace("\n", " ")[:80] for m in recent_window if m.role == "user"
+        ]
         asst_ans = [
             re.sub(r"\s+", " ", m.content.strip())[:110]
             for m in recent_window
@@ -328,12 +326,16 @@ def update_session_memory_from_messages(
 
     if not new_pin_candidates:
         # Extract concise user focus/constraint from the latest user turn as a helpful starter pin
-        last_user = next((m.content.strip() for m in reversed(recent_window) if m.role == "user"), "")
+        last_user = next(
+            (m.content.strip() for m in reversed(recent_window) if m.role == "user"), ""
+        )
         if last_user:
             clean_q = re.sub(r"\s+", " ", last_user)[:60]
             new_pin_candidates.append(f"当前研究焦点：{clean_q}")
 
-    merged_pins = _merge_pinned_notes(existing_pins, new_pin_candidates, dismissed_pins, max_items=8)
+    merged_pins = _merge_pinned_notes(
+        existing_pins, new_pin_candidates, dismissed_pins, max_items=8
+    )
 
     settings_dict["rolling_summary"] = next_summary
     settings_dict["pinned_notes"] = merged_pins

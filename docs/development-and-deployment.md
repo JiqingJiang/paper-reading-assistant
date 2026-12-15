@@ -34,7 +34,7 @@ RERANK_PROVIDER=api
 RERANK_MODEL=BAAI/bge-reranker-v2-m3
 ```
 
-> **多供应商热切换**：启动后进入前端 **设置（`/settings`）** 页面，可直接新增/编辑多家大模型供应商（OpenAI、Anthropic、DeepSeek、智谱、通义千问、Ollama 等）并点击“测试连接”，之后在任意对话输入框左下角按次切换模型与思考深度，无需重启后端。
+> **多供应商热切换**：启动后进入前端 **设置（`/settings`）** 页面，可直接新增/编辑多家大模型供应商（OpenAI、Anthropic、DeepSeek、智谱、通义千问、Ollama 等），填入 API Key 后自动拉取可用模型列表并支持“测试连接”；之后在任意对话输入框左下角按次切换模型与思考深度，无需重启后端。
 
 ## 3. 一键启动（本地开发态）
 
@@ -64,7 +64,7 @@ cd frontend && npm run dev
 
 ## 4. 代码质量检查与自动化测试
 
-### 后端检查（Lint + 47 项单元与集成测试）
+### 后端检查（Lint + 单元与集成测试）
 ```bash
 cd backend
 uv run ruff check app tests

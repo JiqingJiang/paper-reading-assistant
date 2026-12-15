@@ -41,9 +41,7 @@ def test_needs_query_rewrite_gating() -> None:
     assert needs_query_rewrite("它的收敛速度如何？", has_history=True) is True
     assert needs_query_rewrite("第一篇论文的实验数据集是什么？", has_history=True) is True
     assert needs_query_rewrite("展开说说", has_history=True) is True
-    long_standalone = (
-        "请详细分析 Soda-PTA 论文中伪伴随优化算法在大型模拟电路直流工作点求解中的收敛性保证与时间复杂度分析"
-    )
+    long_standalone = "请详细分析 Soda-PTA 论文中伪伴随优化算法在大型模拟电路直流工作点求解中的收敛性保证与时间复杂度分析"
     assert needs_query_rewrite(long_standalone, has_history=True) is False
 
 

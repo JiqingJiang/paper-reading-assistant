@@ -389,9 +389,9 @@ class PaperService:
         try:
             if span.page < 0 or span.page >= doc.page_count:
                 raise AppError("PAGE_OUT_OF_RANGE", "页码超出范围。", 404)
-            page = doc.load_page(span.page)
+            page = doc.load_page(span.page)  # type: ignore[no-untyped-call]
             pad = 6.0
-            clip = pymupdf.Rect(
+            clip = pymupdf.Rect(  # type: ignore[no-untyped-call]
                 max(0.0, span.bbox.x0 - pad),
                 max(0.0, span.bbox.y0 - pad),
                 min(float(page.rect.width), span.bbox.x1 + pad),
@@ -399,7 +399,7 @@ class PaperService:
             )
             if clip.is_empty or clip.width < 4 or clip.height < 4:
                 clip = page.rect
-            pix = page.get_pixmap(matrix=pymupdf.Matrix(2.0, 2.0), clip=clip)
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(2.0, 2.0), clip=clip)  # type: ignore[no-untyped-call]
             cache_path.parent.mkdir(parents=True, exist_ok=True)
             pix.save(str(cache_path))
             return cache_path

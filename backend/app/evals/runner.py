@@ -61,7 +61,9 @@ def _resolve_pdf_path(dataset: str, pdf_name: str) -> Path | None:
     return None
 
 
-def _multi_evidence_recall(texts: list[str], gold_evidences: list[str], k: int = 8) -> tuple[float, float]:
+def _multi_evidence_recall(
+    texts: list[str], gold_evidences: list[str], k: int = 8
+) -> tuple[float, float]:
     """Return (fragment_recall, all_evidence_hit) over top-k texts."""
     clean = [g.strip() for g in gold_evidences if g and g.strip()]
     if not clean:

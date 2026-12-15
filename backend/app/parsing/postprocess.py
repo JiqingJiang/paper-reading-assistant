@@ -66,15 +66,11 @@ _H_CN_L2 = re.compile(r"^[（(][一二三四五六七八九十\d]+[)）]\s*[^。
 _H_NUM_L3 = re.compile(
     r"^(?:[1-9]|1\d|20)\.(?:[1-9]|1\d|20)\.(?:[1-9]|1\d|20)\.?\s+(?:[A-Z][A-Za-z0-9\-/()&]*|[\u4e00-\u9fff])"
 )
-_H_ROMAN_L1 = re.compile(
-    r"^(?:I|II|III|IV|V|VI|VII|VIII|IX|X|XI|XII)\.\s+[A-Za-z\u4e00-\u9fff]"
-)
+_H_ROMAN_L1 = re.compile(r"^(?:I|II|III|IV|V|VI|VII|VIII|IX|X|XI|XII)\.\s+[A-Za-z\u4e00-\u9fff]")
 _H_NUM_L2 = re.compile(
     r"^(?:(?:[1-9]|1\d|20)\.(?:[1-9]|1\d|20)\.?|[A-Z]\.)\s+(?:[A-Z][A-Za-z0-9\-/()&]*|[\u4e00-\u9fff])"
 )
-_H_NUM_L1 = re.compile(
-    r"^(?:[1-9]|1\d|20)\.?\s+(?:[A-Z][A-Za-z0-9\-/()&]*|[\u4e00-\u9fff])"
-)
+_H_NUM_L1 = re.compile(r"^(?:[1-9]|1\d|20)\.?\s+(?:[A-Z][A-Za-z0-9\-/()&]*|[\u4e00-\u9fff])")
 _STANDARD_SECTION_RE = re.compile(
     r"^(?:abstract|introduction|background|preliminar(?:y|ies)|related\s+work|method(?:ology|s)?|approach|problem\s+formulation|experiments?|evaluation|results?|discussion|limitations?|conclusions?|acknowledg(?:e)?ments?|references|bibliography|appendix(?:\s+[A-Z0-9]+)?|摘\s*要|引\s*言|绪\s*论|相关工作|研究方法|实验(?:结果|分析)?|讨\s*论|结\s*论|致\s*谢|参考文献|附\s*录)$",
     re.IGNORECASE,
@@ -421,9 +417,7 @@ def _is_valid_heading_text(text: str) -> bool:
         return False
     if _FIG_CAP_RE.match(s) or _TAB_CAP_RE.match(s):
         return False
-    if s.endswith((".", "。", ",", "，", ";", "；")):
-        return False
-    return True
+    return not s.endswith((".", "。", ",", "，", ";", "；"))
 
 
 def _detect_heading_level(
@@ -453,20 +447,7 @@ def _detect_heading_level(
 def _bbox_overlaps_any(sp: Span, rects: list[BBox], pad: float = 4.0) -> bool:
     b = sp.bbox
     for r in rects:
-        if not (
-            b.x1 + pad < r.x0 or r.x1 + pad < b.x0 or b.y1 + pad < r.y0 or r.y1 + pad < b.y0
-        ):
-            return True
-    return False
-
-
-def _in_figure_caption_band(sp: Span, fig_caps: list[BBox]) -> bool:
-    """Detect narrow chart/diagram text sitting directly above a figure caption."""
-    b = sp.bbox
-    if b.width > 180.0:
-        return False
-    for c in fig_caps:
-        if 0.0 < (c.y0 - b.y1) <= 200.0 and min(b.x1, c.x1) - max(b.x0, c.x0) > 0.0:
+        if not (b.x1 + pad < r.x0 or r.x1 + pad < b.x0 or b.y1 + pad < r.y0 or r.y1 + pad < b.y0):
             return True
     return False
 
@@ -476,17 +457,13 @@ def p6_build_section_hierarchy(blocks: list[Block]) -> list[Block]:
     active = sorted([b for b in blocks if b.type not in EXCLUDED_TYPES], key=lambda b: b.order)
     excluded = [b for b in blocks if b.type in EXCLUDED_TYPES]
 
-    # Build per-page figure/table bboxes and figure-caption bboxes to exclude chart text
+    # Build per-page figure/table bboxes to exclude chart/diagram text from headings
     media_boxes_by_page: dict[int, list[BBox]] = {}
-    fig_caps_by_page: dict[int, list[BBox]] = {}
     for b in active:
         if not b.spans:
             continue
-        pg = b.spans[0].page
         if b.type in {BlockType.FIGURE, BlockType.TABLE}:
-            media_boxes_by_page.setdefault(pg, []).append(b.spans[0].bbox)
-        elif b.type == BlockType.FIGURE_CAPTION or _FIG_CAP_RE.match(b.text.strip()):
-            fig_caps_by_page.setdefault(pg, []).append(b.spans[0].bbox)
+            media_boxes_by_page.setdefault(b.spans[0].page, []).append(b.spans[0].bbox)
 
     roman_count = sum(
         1
@@ -535,9 +512,7 @@ def p6_build_section_hierarchy(blocks: list[Block]) -> list[Block]:
             and (explicit_level is not None or not prefer_structured)
         )
         is_heading = keep_parser_heading or (
-            blk.type == BlockType.PARAGRAPH
-            and explicit_level is not None
-            and len(stripped) < 90
+            blk.type == BlockType.PARAGRAPH and explicit_level is not None and len(stripped) < 90
         )
         if is_heading and blk.type not in {
             BlockType.TITLE,
@@ -564,7 +539,9 @@ def p6_build_section_hierarchy(blocks: list[Block]) -> list[Block]:
                 blk.model_copy(
                     update={
                         "type": new_type,
-                        "heading_level": None if new_type != BlockType.HEADING else blk.heading_level,
+                        "heading_level": None
+                        if new_type != BlockType.HEADING
+                        else blk.heading_level,
                         "section_path": [t for _, t in stack],
                     }
                 )
@@ -685,15 +662,22 @@ def p8_bind_captions(blocks: list[Block], pages: list[Page] | None = None) -> li
             if not same_page_caps:
                 continue
 
-            def _cap_dist(c: Block) -> float:
+            def _cap_dist(
+                c: Block,
+                _bb: BBox = bb,
+                _mid: float = mid,
+                _target: BlockType = target_type,
+            ) -> float:
                 cb = c.spans[0].bbox
-                x_overlap = min(bb.x1, cb.x1) - max(bb.x0, cb.x0)
-                col_penalty = 0.0 if (x_overlap > 10.0 or _same_column_bbox(bb, cb, mid)) else 1000.0
-                if target_type == BlockType.FIGURE:
-                    dy = max(0.0, cb.y0 - bb.y1) if cb.y0 >= bb.y0 else (bb.y0 - cb.y1) + 200.0
+                x_overlap = min(_bb.x1, cb.x1) - max(_bb.x0, cb.x0)
+                col_penalty = (
+                    0.0 if (x_overlap > 10.0 or _same_column_bbox(_bb, cb, _mid)) else 1000.0
+                )
+                if _target == BlockType.FIGURE:
+                    dy = max(0.0, cb.y0 - _bb.y1) if cb.y0 >= _bb.y0 else (_bb.y0 - cb.y1) + 200.0
                 else:
-                    dy = max(0.0, bb.y0 - cb.y1) if cb.y1 <= bb.y1 else (cb.y0 - bb.y1) + 200.0
-                return col_penalty + dy + abs(cb.cx - bb.cx) * 0.25
+                    dy = max(0.0, _bb.y0 - cb.y1) if cb.y1 <= _bb.y1 else (cb.y0 - _bb.y1) + 200.0
+                return col_penalty + dy + abs(cb.cx - _bb.cx) * 0.25
 
             nearest = min(same_page_caps, key=_cap_dist)
             if _cap_dist(nearest) < 500.0:
@@ -726,7 +710,9 @@ def p8_bind_captions(blocks: list[Block], pages: list[Page] | None = None) -> li
                     and blk.caption_block_id != rep.caption_block_id
                 ):
                     continue
-                same_cap = bool(blk.caption_block_id and blk.caption_block_id == rep.caption_block_id)
+                same_cap = bool(
+                    blk.caption_block_id and blk.caption_block_id == rep.caption_block_id
+                )
                 near_any = any(
                     _same_column_bbox(bb, out[g].spans[0].bbox, mid)
                     and _bboxes_near(bb, out[g].spans[0].bbox, dx=32.0, dy=28.0)
@@ -991,9 +977,7 @@ def p13_extract_metadata(blocks: list[Block], fallback_title: str | None = None)
     first_two_pages = [b for b in active if b.spans[0].page <= 1]
     all_first_two_pages = [b for b in blocks if b.spans and b.spans[0].page <= 1]
 
-    p0_titles = [
-        b for b in first_two_pages if b.type == BlockType.TITLE and b.text.strip()
-    ]
+    p0_titles = [b for b in first_two_pages if b.type == BlockType.TITLE and b.text.strip()]
     title: str | None = None
     title_alt: str | None = None
 

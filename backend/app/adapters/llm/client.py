@@ -73,9 +73,9 @@ class LLMClient:
 
     @property
     def active_base_url(self) -> str:
-        return (self._base_url if self._base_url is not None else self.settings.llm_base_url).rstrip(
-            "/"
-        )
+        return (
+            self._base_url if self._base_url is not None else self.settings.llm_base_url
+        ).rstrip("/")
 
     @property
     def active_api_key(self) -> str:
@@ -118,23 +118,17 @@ class LLMClient:
 
         if ptype == "anthropic":
             api_base = (
-                used_url
-                if used_url and used_url != _DEFAULT_NATIVE_URLS["anthropic"]
-                else None
+                used_url if used_url and used_url != _DEFAULT_NATIVE_URLS["anthropic"] else None
             )
             return f"anthropic/{model}", api_base
 
         if ptype == "gemini":
-            api_base = (
-                used_url if used_url and used_url != _DEFAULT_NATIVE_URLS["gemini"] else None
-            )
+            api_base = used_url if used_url and used_url != _DEFAULT_NATIVE_URLS["gemini"] else None
             return f"gemini/{model}", api_base
 
         if ptype == "openrouter":
             api_base = (
-                used_url
-                if used_url and used_url != _DEFAULT_NATIVE_URLS["openrouter"]
-                else None
+                used_url if used_url and used_url != _DEFAULT_NATIVE_URLS["openrouter"] else None
             )
             return f"openrouter/{model}", api_base
 
@@ -148,11 +142,12 @@ class LLMClient:
             th = extra.get("thinking")
             if isinstance(th, dict) and th.get("type") == "disabled":
                 return True
-        if isinstance(kwargs.get("thinking"), dict) and kwargs["thinking"].get("type") == "disabled":
+        if (
+            isinstance(kwargs.get("thinking"), dict)
+            and kwargs["thinking"].get("type") == "disabled"
+        ):
             return True
-        if kwargs.get("reasoning_effort") in ("disable", "none"):
-            return True
-        return False
+        return kwargs.get("reasoning_effort") in ("disable", "none")
 
     @staticmethod
     def _strip_disable_thinking_params(kwargs: dict[str, Any], *, stream: bool) -> dict[str, Any]:
@@ -165,7 +160,10 @@ class LLMClient:
                 cleaned["extra_body"] = new_extra
             else:
                 cleaned.pop("extra_body", None)
-        if isinstance(cleaned.get("thinking"), dict) and cleaned["thinking"].get("type") == "disabled":
+        if (
+            isinstance(cleaned.get("thinking"), dict)
+            and cleaned["thinking"].get("type") == "disabled"
+        ):
             cleaned.pop("thinking", None)
         if cleaned.get("reasoning_effort") in ("disable", "none"):
             cleaned.pop("reasoning_effort", None)
@@ -206,7 +204,9 @@ class LLMClient:
         if always_thinking:
             if stream:
                 budget_map = {"low": 12288, "medium": 16384, "high": 24576}
-                effective_max_tokens = max(max_tokens, budget_map.get(effective_depth or "low", 12288))
+                effective_max_tokens = max(
+                    max_tokens, budget_map.get(effective_depth or "low", 12288)
+                )
             else:
                 effective_max_tokens = max(max_tokens, 4096)
         elif effective_depth == "low":
@@ -217,7 +217,9 @@ class LLMClient:
             effective_max_tokens = max(max_tokens, 16384 if stream else 8192)
 
         thinking_active = always_thinking or effective_depth in ("low", "medium", "high")
-        timeout_sec = (150.0 if thinking_active else 90.0) if stream else (90.0 if thinking_active else 60.0)
+        timeout_sec = (
+            (150.0 if thinking_active else 90.0) if stream else (90.0 if thinking_active else 60.0)
+        )
 
         kwargs: dict[str, Any] = {
             "model": litellm_model,
@@ -324,7 +326,9 @@ class LLMClient:
             # If a thinking model exhausted max_tokens during reasoning and returned empty content, retry once with larger budget.
             if not text.strip() and finish_reason == "length":
                 retry_kwargs = dict(used_kwargs)
-                retry_kwargs["max_tokens"] = max(int(used_kwargs.get("max_tokens") or 4096) * 2, 8192)
+                retry_kwargs["max_tokens"] = max(
+                    int(used_kwargs.get("max_tokens") or 4096) * 2, 8192
+                )
                 resp = litellm.completion(**retry_kwargs)
                 choice = resp.choices[0]
                 msg = choice.message
@@ -410,7 +414,9 @@ class LLMClient:
                 stream=True,
                 thinking_depth=thinking_depth,
             )
-            response, used_kwargs = self._call_completion_with_fallback(litellm, kwargs, stream=True)
+            response, used_kwargs = self._call_completion_with_fallback(
+                litellm, kwargs, stream=True
+            )
             emitted_thinking = False
             emitted_content = False
             last_finish_reason: str | None = None

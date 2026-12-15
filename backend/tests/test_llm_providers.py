@@ -221,9 +221,7 @@ def test_litellm_kwargs_routing_and_thinking_depth() -> None:
         api_key="zhipu-key",
         model="glm-4.5",
     )
-    kw_z_off = zhipu.build_litellm_kwargs(
-        [{"role": "user", "content": "hi"}], thinking_depth="off"
-    )
+    kw_z_off = zhipu.build_litellm_kwargs([{"role": "user", "content": "hi"}], thinking_depth="off")
     assert kw_z_off["model"] == "openai/glm-4.5"
     assert kw_z_off["api_base"] == "https://open.bigmodel.cn/api/paas/v4"
     assert kw_z_off["extra_body"] == {"thinking": {"type": "disabled"}}
@@ -280,4 +278,3 @@ def test_auto_session_memory_extraction_and_dismissed_pins() -> None:
     }
     update_session_memory_from_messages(sess, msgs, llm, force=True)
     assert first_pin not in sess.settings["pinned_notes"]
-

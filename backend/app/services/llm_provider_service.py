@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import time
+from typing import cast
 
 import httpx
-from sqlalchemy import select, update
+from sqlalchemy import Table, select, update
 from sqlalchemy.orm import Session
 
 from app.adapters.llm.client import LLMClient
@@ -62,7 +63,7 @@ class LLMProviderService:
         # Ensure table exists for upgraded SQLite databases without manual migration
         bind = self.db.get_bind()
         if bind is not None:
-            Base.metadata.create_all(bind=bind, tables=[LLMProviderORM.__table__])
+            Base.metadata.create_all(bind=bind, tables=[cast(Table, LLMProviderORM.__table__)])
 
     def _to_public(self, row: LLMProviderORM) -> LLMProviderPublic:
         models = _clean_models(list(row.models or []))
@@ -250,8 +251,10 @@ class LLMProviderService:
             )
 
         if row is not None:
-            chosen_model = req_model or row.default_model or (
-                row.models[0] if row.models else self.settings.llm_model
+            chosen_model = (
+                req_model
+                or row.default_model
+                or (row.models[0] if row.models else self.settings.llm_model)
             )
             client = LLMClient(
                 self.settings,
@@ -347,7 +350,9 @@ class LLMProviderService:
         base_url = req.base_url.strip().rstrip("/")
         if not base_url.startswith(("http://", "https://")):
             return LLMProviderDiscoverModelsResponse(
-                ok=False, models=[], message="请先填写有效的 Base URL（以 http:// 或 https:// 开头）。"
+                ok=False,
+                models=[],
+                message="请先填写有效的 Base URL（以 http:// 或 https:// 开头）。",
             )
 
         ptype = (req.provider_type or "openai_compatible").strip().lower()
@@ -416,7 +421,9 @@ class LLMProviderService:
                     last_err = "接口返回成功，但模型列表为空。"
                 except httpx.HTTPStatusError as exc:
                     detail = exc.response.text[:140].strip()
-                    last_err = f"HTTP {exc.response.status_code}: {detail or exc.response.reason_phrase}"
+                    last_err = (
+                        f"HTTP {exc.response.status_code}: {detail or exc.response.reason_phrase}"
+                    )
                     if exc.response.status_code in (401, 403):
                         break
                 except Exception as exc:

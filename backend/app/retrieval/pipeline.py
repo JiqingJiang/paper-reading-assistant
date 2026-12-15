@@ -156,7 +156,10 @@ class RetrievalPipeline:
                     )
                     lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
                     if lines:
-                        standalone = re.sub(r"^(Line\s*1\s*[:：]|1\.\s*)", "", lines[0]).strip() or standalone
+                        standalone = (
+                            re.sub(r"^(Line\s*1\s*[:：]|1\.\s*)", "", lines[0]).strip()
+                            or standalone
+                        )
                         queries = [standalone]
                     if len(lines) >= 2:
                         trans = re.sub(r"^(Line\s*2\s*[:：]|2\.\s*)", "", lines[1]).strip()
@@ -286,7 +289,9 @@ class RetrievalPipeline:
         valid_pids = list(paper_map.keys())
         use_sparse = self.settings.sparse_mode != "none"
 
-        def _search_one(q: str, q_vec: list[float]) -> tuple[list[tuple[str, float]], list[tuple[str, float]]]:
+        def _search_one(
+            q: str, q_vec: list[float]
+        ) -> tuple[list[tuple[str, float]], list[tuple[str, float]]]:
             d_hits = self.vector_store.search_dense(
                 user_id=user_id, query_vector=q_vec, paper_ids=valid_pids, limit=30
             )

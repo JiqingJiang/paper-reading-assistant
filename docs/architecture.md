@@ -11,9 +11,9 @@
 | 向量检索 | Qdrant（开发态 `embedded` 本地文件 / 生产态 `server` 容器）+ 自研结构化混合检索流水线 | 稠密向量（`dense`）+ 中文 jieba BM25 稀疏向量（`sparse`）混合检索、RRF 融合与租户过滤 |
 | Agent 编排 | LangGraph（严格隔离在 `backend/app/agent/`） | 自适应路由、多子问题拆解、6 个只读学术工具循环、自反思与预算护栏 |
 | 多模型调度 | **LiteLLM** | 统一适配 OpenAI / Anthropic / DeepSeek / 智谱 / 通义千问 / Ollama 及自定义兼容接口，支持按次切换模型与思考深度 |
-| PDF 解析 | MinerU（本地/云）+ PyMuPDF | 双栏/表格/公式/图表结构解析、阅读顺序修复、页面渲染与句子级高亮坐标定位 |
+| PDF 解析 | MinerU（本地/云）+ PyMuPDF v3.0（`layout_engine.py`） | 1D 投影分栏、原生书签目录、图注锚定视觉连通分量框图、分栏安全三线表检测与句子级高亮定位 |
 | 评测与监控 | 自研评测运行器 + 官方 `ragas`（`langchain-openai`）+ `qa_traces` | 检索/生成/引用/Agent 多层评测、RAGAS 四项指标、瀑布耗时与坏例回流 |
-| 前端框架 | React 18 + TypeScript + Vite + Tailwind CSS + TanStack Query + Zustand + KaTeX | 三栏阅读器（PyMuPDF 页面渲染 + 版面框/高亮叠加层）、多模型对话、方法论管理、双向笔记、双 Tab 评测监控台 |
+| 前端框架 | React 18 + TypeScript + Vite + Tailwind CSS + TanStack Query + Zustand + KaTeX | 三栏阅读器（版面框叠加 + 一键重解析）、可拖动分栏、多模型对话、方法论管理、双向笔记 + AI 伴读、双 Tab 评测监控台 |
 
 ## 2. 逻辑架构与依赖边界
 
@@ -74,14 +74,14 @@ flowchart TB
 
 系统通过 `llm_providers` 表与 `backend/app/adapters/llm/client.py` 实现多供应商统一接入：
 1. **配置优先级**：优先读取单次对话显式传入的 `(provider_id, model, thinking_level)` → 其次读取会话默认偏好 → 其次读取数据库中标记 `is_default=true` 的启用供应商 → 当 `llm_providers` 表为空时自动回退至 `.env`（`LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`）。
-2. **思考深度控制**：支持在单次提问时选择思考深度（`off` / `low` / `medium` / `high`），由适配层映射为各供应商兼容的 reasoning 参数，并将返回的推理内容通过 SSE `thinking` 事件推送至前端折叠展示，同时持久化至 `chat_messages.thinking_text` 与 `qa_traces`。
-3. **连通性测试**：设置页支持针对任意供应商发起实时探活（`POST /api/llm-providers/{id}/test`），快速验证 API Key、Base URL 与模型可用性。
+2. **思考深度控制与自适应回退**：支持在单次提问时选择思考深度（`off` / `low` / `medium` / `high`），由适配层映射为各供应商兼容的 reasoning 参数，并将返回的推理内容通过 SSE `thinking` 事件推送至前端折叠展示，持久化至 `chat_messages.thinking_text` 与 `qa_traces`；遇到不支持关闭思考的强制推理模型或不支持 `medium` 档位时自动降级重试，避免 400 报错。
+3. **自动模型发现与连通性测试**：设置页支持填入 API Key 后自动拉取可用模型列表（`POST /api/llm-providers/discover-models`），并支持针对任意供应商发起实时探活（`POST /api/llm-providers/{id}/test`）。
 
 ## 5. 关键数据表与核心 API 摘要
 
 | 类别 | 关键表 | 代表接口 |
 |---|---|---|
-| 文献与索引 | `papers`、`collections`、`chunks`、`references_`、`embedding_cache`、`paper_cards` | `POST /api/papers`、`GET /api/papers/{id}/parsed`、`GET /api/papers/{id}/card` |
+| 文献与索引 | `papers`、`collections`、`chunks`、`references_`、`embedding_cache`、`paper_cards` | `POST /api/papers`、`GET /api/papers/{id}/parsed`、`POST /api/papers/{id}/reparse`、`GET /api/papers/{id}/card` |
 | 对话与记忆 | `chat_sessions`（含 `memory_summary`）、`chat_messages`（含 `thinking_text`）、`qa_traces`、`feedback` | `POST /api/chat/sessions/{id}/messages`（SSE）、`GET/PUT /api/chat/sessions/{id}/memory` |
-| 模型与方法论 | `llm_providers`、`methodologies`、`notes` | `GET/POST /api/llm-providers`、`GET/POST /api/methodologies`、`GET/POST /api/notes` |
+| 模型与方法论 | `llm_providers`、`methodologies`、`notes` | `GET/POST /api/llm-providers`、`POST /api/llm-providers/discover-models`、`GET/POST /api/methodologies`、`GET/POST /api/notes` |
 | 评测与监控 | `eval_runs`、`eval_items`、`jobs` | `POST /api/evals/runs`、`GET /api/admin/traces`、`POST /api/admin/traces/{id}/promote-to-eval` |

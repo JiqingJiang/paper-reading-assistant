@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from typing import cast
+
+from sqlalchemy import Table, select
 from sqlalchemy.orm import Session
 
 from app.db.base import new_uuid7
@@ -233,17 +235,17 @@ class MethodologyService:
     def _ensure_table(self) -> None:
         bind = self.db.get_bind()
         if bind is not None:
-            MethodologyORM.__table__.create(bind=bind, checkfirst=True)
+            cast(Table, MethodologyORM.__table__).create(bind=bind, checkfirst=True)
 
     def _orm_to_public(self, row: MethodologyORM) -> MethodologyPublic:
         steps = [MethodologyStep.model_validate(s) for s in (row.steps or [])]
         return MethodologyPublic(
             id=row.id,
             name=row.name,
-            scope=row.scope,  # type: ignore[arg-type]
+            scope=row.scope,
             description=row.description,
             default_prompt=row.default_prompt,
-            recommended_mode=row.recommended_mode,  # type: ignore[arg-type]
+            recommended_mode=row.recommended_mode,
             steps=steps,
             system_hint=row.system_hint,
             is_builtin=False,
@@ -251,9 +253,7 @@ class MethodologyService:
             updated_at=row.updated_at,
         )
 
-    def list_methodologies(
-        self, user_id: str, scope: str = "all"
-    ) -> list[MethodologyPublic]:
+    def list_methodologies(self, user_id: str, scope: str = "all") -> list[MethodologyPublic]:
         custom_rows = self.db.scalars(
             select(MethodologyORM)
             .where(MethodologyORM.user_id == user_id)
@@ -275,10 +275,10 @@ class MethodologyService:
         )
         return self._orm_to_public(row) if row is not None else None
 
-    def create_methodology(
-        self, user_id: str, req: MethodologyCreateRequest
-    ) -> MethodologyPublic:
-        default_prompt = req.default_prompt.strip() or f"请严格按照「{req.name.strip()}」方法论分析当前文献。"
+    def create_methodology(self, user_id: str, req: MethodologyCreateRequest) -> MethodologyPublic:
+        default_prompt = (
+            req.default_prompt.strip() or f"请严格按照「{req.name.strip()}」方法论分析当前文献。"
+        )
         row = MethodologyORM(
             id=new_uuid7(),
             user_id=user_id,
@@ -371,9 +371,7 @@ class MethodologyService:
             import re
 
             tokens = [
-                t.strip().lower()
-                for t in re.findall(r"@([^\s@，。！？,.:：；;]+)", q)
-                if t.strip()
+                t.strip().lower() for t in re.findall(r"@([^\s@，。！？,.:：；;]+)", q) if t.strip()
             ]
             for tok in tokens:
                 if len(tok) < 2:

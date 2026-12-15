@@ -22,11 +22,12 @@ qdrant_storage/
 *.sqlite
 *.sqlite3
 
-# Eval private / third-party downloaded PDFs, caches & user badcases
+# Eval private / third-party downloaded PDFs, caches, smoke runs & user badcases
 evals/datasets/*/pdfs/
 evals/datasets/badcases/
 evals/datasets/private*/
 evals/cache/
+evals/reports/*-api-smoke/
 
 # Python
 __pycache__/

@@ -234,7 +234,9 @@ def _extract_raw_spans(page: pymupdf.Page) -> list[SpanAtom]:
                 seen.add(key)
                 flags = int(sp.get("flags", 0))
                 font_name = str(sp.get("font", "")).lower()
-                is_bold = bool((flags & 16) or "bold" in font_name or "medi" in font_name or "hei" in font_name)
+                is_bold = bool(
+                    (flags & 16) or "bold" in font_name or "medi" in font_name or "hei" in font_name
+                )
                 is_italic = bool((flags & 2) or "ital" in font_name or "obli" in font_name)
                 atoms.append(
                     SpanAtom(
@@ -327,7 +329,7 @@ def build_doc_profile(
 
     for p_idx in range(start_page, end_page):
         page = doc[p_idx]
-        w, h = float(page.rect.width), float(page.rect.height)
+        h = float(page.rect.height)
         atoms = _extract_raw_spans(page)
         atoms_by_page[p_idx] = atoms
         for a in atoms:
@@ -374,7 +376,9 @@ def build_doc_profile(
     x0_samples.sort()
     x1_samples.sort()
     left_margin = x0_samples[max(0, int(len(x0_samples) * 0.05))] if x0_samples else 40.0
-    right_margin = x1_samples[min(len(x1_samples) - 1, int(len(x1_samples) * 0.95))] if x1_samples else 555.0
+    right_margin = (
+        x1_samples[min(len(x1_samples) - 1, int(len(x1_samples) * 0.95))] if x1_samples else 555.0
+    )
 
     # Native PDF TOC bookmarks
     toc_by_page: dict[int, list[TocEntry]] = {}
@@ -461,7 +465,9 @@ def build_page_column_model(
     )
 
 
-def _join_spans_to_line(spans: list[SpanAtom], col_model: ColumnModel, body_size: float) -> VisualLine:
+def _join_spans_to_line(
+    spans: list[SpanAtom], col_model: ColumnModel, body_size: float
+) -> VisualLine:
     spans_sorted = sorted(spans, key=lambda s: (s.x0, s.y0))
     parts: list[str] = []
     for idx, sp in enumerate(spans_sorted):
@@ -469,9 +475,8 @@ def _join_spans_to_line(spans: list[SpanAtom], col_model: ColumnModel, body_size
         if idx > 0:
             prev = spans_sorted[idx - 1]
             gap = sp.x0 - prev.x1
-            if (
-                gap > max(1.2, 0.16 * min(prev.size, sp.size))
-                and not (parts[-1].endswith(" ") or t.startswith(" "))
+            if gap > max(1.2, 0.16 * min(prev.size, sp.size)) and not (
+                parts[-1].endswith(" ") or t.startswith(" ")
             ):
                 parts.append(" ")
         parts.append(t)
@@ -498,7 +503,9 @@ def _join_spans_to_line(spans: list[SpanAtom], col_model: ColumnModel, body_size
 
     letters = len(re.findall(r"[A-Za-z\u4e00-\u9fff]", text))
     digits = len(re.findall(r"\d", text))
-    is_subfig_label = bool(re.match(r"^\([a-z]\)\s+", text) or len(re.findall(r"\([a-z]\)\s+", text)) >= 2)
+    is_subfig_label = bool(
+        re.match(r"^\([a-z]\)\s+", text) or len(re.findall(r"\([a-z]\)\s+", text)) >= 2
+    )
     max_internal_gap = max(
         ((spans_sorted[k].x0 - spans_sorted[k - 1].x1) for k in range(1, len(spans_sorted))),
         default=0.0,
@@ -571,14 +578,15 @@ def reconstruct_visual_lines(
             # Only bridge across gutter if gap is tiny AND font style is compatible
             for i in range(len(row_sorted) - 1):
                 s_l, s_r = row_sorted[i], row_sorted[i + 1]
-                if s_l.x1 <= g_r + 4.0 and s_r.x0 >= g_l - 4.0:
-                    if (
-                        (s_r.x0 - s_l.x1) <= 5.0
-                        and abs(s_l.size - s_r.size) <= 1.2
-                        and s_l.is_bold == s_r.is_bold
-                    ):
-                        bridges_gutter = True
-                        break
+                if (
+                    s_l.x1 <= g_r + 4.0
+                    and s_r.x0 >= g_l - 4.0
+                    and (s_r.x0 - s_l.x1) <= 5.0
+                    and abs(s_l.size - s_r.size) <= 1.2
+                    and s_l.is_bold == s_r.is_bold
+                ):
+                    bridges_gutter = True
+                    break
 
         if bridges_gutter:
             line = _join_spans_to_line(row_sorted, col_model, body_size)
@@ -654,7 +662,7 @@ def _group_caption_blocks(
     for c_lines in by_col.values():
         c_lines.sort(key=lambda x: (x.y0, x.x0))
 
-    for col_kind, c_lines in by_col.items():
+    for c_lines in by_col.values():
         i = 0
         while i < len(c_lines):
             ln = c_lines[i]
@@ -670,12 +678,11 @@ def _group_caption_blocks(
                         and not _FIG_CAP_RE.match(nxt.text)
                         and not _TAB_CAP_RE.match(nxt.text)
                         and not _is_structural_heading_line(nxt, col_model, ln.size, False)
+                        and min(nxt.x1, ln.x1) - max(nxt.x0, ln.x0) > 20.0
                     ):
-                        # Must align roughly with caption column
-                        if min(nxt.x1, ln.x1) - max(nxt.x0, ln.x0) > 20.0:
-                            grp.append(nxt)
-                            j += 1
-                            continue
+                        grp.append(nxt)
+                        j += 1
+                        continue
                     break
                 rx0 = min(g.x0 for g in grp)
                 ry0 = min(g.y0 for g in grp)
@@ -706,12 +713,19 @@ def _is_structural_heading_line(
         return False
     if _TOC_DOTS_RE.search(s):
         return False
-    if not (ln.size >= body_size * 1.05 or ln.is_bold or _STD_SEC_RE.match(s) or _ROMAN_L1_RE.match(s)):
+    if not (
+        ln.size >= body_size * 1.05 or ln.is_bold or _STD_SEC_RE.match(s) or _ROMAN_L1_RE.match(s)
+    ):
         return False
     # Must be left-aligned to column margin (or centered for Roman/Standard headings)
     c_x0, _c_x1 = col_model.col_bounds(ln.col)
     left_aligned = ln.x0 <= c_x0 + 30.0
-    if _ROMAN_L1_RE.match(s) or _STD_SEC_RE.match(s) or _CN_CHAPTER_RE.match(s) or _CN_L1_RE.match(s):
+    if (
+        _ROMAN_L1_RE.match(s)
+        or _STD_SEC_RE.match(s)
+        or _CN_CHAPTER_RE.match(s)
+        or _CN_L1_RE.match(s)
+    ):
         return True
     if not left_aligned:
         return False
@@ -775,8 +789,7 @@ def detect_tables_column_safe(
         if col_model.is_two_col and tb[0] < g_l - 8.0 and tb[2] > g_r + 8.0:
             # Reject cross-gutter table if a single-column Table caption sits directly above it
             has_single_col_cap = any(
-                c_col != "full" and -8.0 <= (tb[1] - cb[3]) <= 35.0
-                for cb, _ctxt, c_col in tab_caps
+                c_col != "full" and -8.0 <= (tb[1] - cb[3]) <= 35.0 for cb, _ctxt, c_col in tab_caps
             )
             # Require at least 2 gutter-crossing horizontal rules inside the table body or a full-width caption
             wide_rule_count = sum(
@@ -785,8 +798,7 @@ def detect_tables_column_safe(
                 if r[0] < g_l - 8.0 and r[2] > g_r + 8.0 and (tb[1] - 2.0 <= r[1] <= tb[3] + 4.0)
             )
             has_wide_cap = any(
-                c_col == "full" and -8.0 <= (tb[1] - cb[3]) <= 40.0
-                for cb, _ctxt, c_col in tab_caps
+                c_col == "full" and -8.0 <= (tb[1] - cb[3]) <= 40.0 for cb, _ctxt, c_col in tab_caps
             )
             if has_single_col_cap or not (wide_rule_count >= 2 or has_wide_cap):
                 # False cross-column merge! Discard and let column-strict booktabs detector handle it
@@ -824,9 +836,12 @@ def detect_tables_column_safe(
             if is_stop and ln.y0 - 4.0 < y_bot:
                 y_bot = ln.y0 - 4.0
         for t in results:
-            if t.bbox[1] > cb[3] + 1.0 and min(t.bbox[2], col_x1) - max(t.bbox[0], col_x0) >= 20.0:
-                if t.bbox[1] - 4.0 < y_bot:
-                    y_bot = t.bbox[1] - 4.0
+            if (
+                t.bbox[1] > cb[3] + 1.0
+                and min(t.bbox[2], col_x1) - max(t.bbox[0], col_x0) >= 20.0
+                and t.bbox[1] - 4.0 < y_bot
+            ):
+                y_bot = t.bbox[1] - 4.0
 
         if y_bot - y_top < 28.0:
             continue
@@ -851,7 +866,9 @@ def detect_tables_column_safe(
         if len(band_rules) >= 2:
             rule_y0 = min(r[1] for r in band_rules)
             rule_y1 = max(r[3] for r in band_rules)
-            enclosed = [ln for ln in band_lines if ln.y0 >= rule_y0 - 4.0 and ln.y1 <= rule_y1 + 4.0]
+            enclosed = [
+                ln for ln in band_lines if ln.y0 >= rule_y0 - 4.0 and ln.y1 <= rule_y1 + 4.0
+            ]
             all_r = band_rules + [ln.rect for ln in enclosed]
             tx0 = max(col_x0 - 4.0, min(r[0] for r in all_r) - 2.0)
             ty0 = max(y_top, min(r[1] for r in all_r) - 2.0)
@@ -867,7 +884,9 @@ def detect_tables_column_safe(
             tx1 = min(col_x1 + 4.0, max(r[2] for r in all_r) + 2.0)
             ty1 = min(y_bot, max(r[3] for r in all_r) + 2.0)
             if (tx1 - tx0) >= 60.0 and (ty1 - ty0) >= 28.0:
-                summary = "\n".join(ln.text for ln in sorted(band_lines, key=lambda x: (x.y0, x.x0)))
+                summary = "\n".join(
+                    ln.text for ln in sorted(band_lines, key=lambda x: (x.y0, x.x0))
+                )
                 results.append(DetectedTable(bbox=(tx0, ty0, tx1, ty1), text=summary or ctxt))
 
     return results
@@ -907,9 +926,12 @@ def detect_figures_visual_components(
             if is_stop and ln.y1 + 4.0 > y_top:
                 y_top = ln.y1 + 4.0
         for tb in table_bboxes:
-            if tb[3] < cy0 - 2.0 and min(tb[2], col_x1) - max(tb[0], col_x0) >= 16.0:
-                if tb[3] + 4.0 > y_top:
-                    y_top = tb[3] + 4.0
+            if (
+                tb[3] < cy0 - 2.0
+                and min(tb[2], col_x1) - max(tb[0], col_x0) >= 16.0
+                and tb[3] + 4.0 > y_top
+            ):
+                y_top = tb[3] + 4.0
 
         if (cy0 - 2.0) - y_top < 30.0:
             continue
@@ -1017,7 +1039,12 @@ def detect_figures_visual_components(
                 r_col = col_model.classify_span(r[0], r[2])
                 same_col = (cur_col == r_col) or (cur_col == "full") or (r_col == "full")
                 if same_col and _rects_near(cur, r, dx=28.0, dy=20.0):
-                    cur = (min(cur[0], r[0]), min(cur[1], r[1]), max(cur[2], r[2]), max(cur[3], r[3]))
+                    cur = (
+                        min(cur[0], r[0]),
+                        min(cur[1], r[1]),
+                        max(cur[2], r[2]),
+                        max(cur[3], r[3]),
+                    )
                     merged = True
                 else:
                     rest.append(r)
@@ -1145,7 +1172,11 @@ def assemble_text_blocks(
             key=lambda x: (x.y0, x.x0),
         )
         rights = sorted(
-            [x for x in band_buf if x.col == "right" or (x.col == "full" and x.cx >= col_model.mid)],
+            [
+                x
+                for x in band_buf
+                if x.col == "right" or (x.col == "full" and x.cx >= col_model.mid)
+            ],
             key=lambda x: (x.y0, x.x0),
         )
         ordered_lines.extend(lefts)
@@ -1153,10 +1184,16 @@ def assemble_text_blocks(
         band_buf.clear()
 
     for ln in sorted_y:
-        is_full_caption = ln.col == "full" and bool(_FIG_CAP_RE.match(ln.text) or _TAB_CAP_RE.match(ln.text))
-        is_top_banner = ln.col == "full" and ln.width >= col_model.page_width * 0.48 and (
-            (page_index == 0 and ln.y0 < col_model.page_height * 0.36)
-            or ln.y1 < col_model.page_height * 0.16
+        is_full_caption = ln.col == "full" and bool(
+            _FIG_CAP_RE.match(ln.text) or _TAB_CAP_RE.match(ln.text)
+        )
+        is_top_banner = (
+            ln.col == "full"
+            and ln.width >= col_model.page_width * 0.48
+            and (
+                (page_index == 0 and ln.y0 < col_model.page_height * 0.36)
+                or ln.y1 < col_model.page_height * 0.16
+            )
         )
         is_true_full_band = (not col_model.is_two_col) or is_full_caption or is_top_banner
         if is_true_full_band:
@@ -1193,10 +1230,19 @@ def assemble_text_blocks(
                     lvl = 3
                 return ("heading", lvl)
             # Even when has_toc=True, keep explicit top-level standard/numbered headings missed by bookmarks
-            if has_toc and _is_structural_heading_line(ln, col_model, body_size, roman_paper):
-                if _STD_SEC_RE.match(s) or _ROMAN_L1_RE.match(s) or _NUM_L1_RE.match(s) or _NUM_L2_RE.match(s) or _CN_CHAPTER_RE.match(s):
-                    lvl = 2 if _NUM_L2_RE.match(s) else 1
-                    return ("heading", lvl)
+            if (
+                has_toc
+                and _is_structural_heading_line(ln, col_model, body_size, roman_paper)
+                and (
+                    _STD_SEC_RE.match(s)
+                    or _ROMAN_L1_RE.match(s)
+                    or _NUM_L1_RE.match(s)
+                    or _NUM_L2_RE.match(s)
+                    or _CN_CHAPTER_RE.match(s)
+                )
+            ):
+                lvl = 2 if _NUM_L2_RE.match(s) else 1
+                return ("heading", lvl)
         if (
             not ln.is_body_prose
             and len(s) < 160
@@ -1223,7 +1269,10 @@ def assemble_text_blocks(
                 dy = nxt.y0 - grp[-1].y1
                 nxt_role, _ = _line_role(nxt)
                 starts_new_sec = bool(
-                    re.match(r"^(?:\d+(?:\.\d+)*\.?\s+|[A-Z]\.\s+|[IVX]+\.\s+|第\s*[一二三四五六七八九十\d]+)", nxt.text)
+                    re.match(
+                        r"^(?:\d+(?:\.\d+)*\.?\s+|[A-Z]\.\s+|[IVX]+\.\s+|第\s*[一二三四五六七八九十\d]+)",
+                        nxt.text,
+                    )
                 )
                 if (
                     nxt.col == ln.col
@@ -1325,7 +1374,11 @@ def assemble_text_blocks(
             nxt = ordered_lines[j]
             nxt_role, _ = _line_role(nxt)
             dy = nxt.y0 - grp[-1].y1
-            prev_indented_break = (nxt.x0 - c_x0) >= 8.0 and (grp[-1].x0 - c_x0) < 5.0 and grp[-1].text.endswith((".", "。", "?", "!", "？", "！"))
+            prev_indented_break = (
+                (nxt.x0 - c_x0) >= 8.0
+                and (grp[-1].x0 - c_x0) < 5.0
+                and grp[-1].text.endswith((".", "。", "?", "!", "？", "！"))
+            )
             if (
                 nxt.col == ln.col
                 and nxt_role == "paragraph"

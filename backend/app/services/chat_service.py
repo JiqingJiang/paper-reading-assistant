@@ -456,8 +456,7 @@ class ChatService:
 
         is_exploratory = req.reasoning_mode == "exploratory" or (
             active_methodology is not None
-            and active_methodology.id
-            in {"builtin:paper_reviewer", "builtin:multi_innovation_gap"}
+            and active_methodology.id in {"builtin:paper_reviewer", "builtin:multi_innovation_gap"}
         )
 
         # Refusal condition 1: max_score < threshold (when rerank is active & not general/exploratory)
@@ -467,8 +466,7 @@ class ChatService:
             and (
                 len(retrieval_res.evidences) == 0
                 or (
-                    not is_exploratory
-                    and retrieval_res.max_score < self.settings.refusal_threshold
+                    not is_exploratory and retrieval_res.max_score < self.settings.refusal_threshold
                 )
             )
         )
@@ -722,9 +720,7 @@ class ChatService:
         memory_updated = False
         try:
             all_turn_rows = [*prior_rows, user_msg, assistant_msg]
-            memory_updated = update_session_memory_from_messages(
-                sess, all_turn_rows, active_llm
-            )
+            memory_updated = update_session_memory_from_messages(sess, all_turn_rows, active_llm)
             if memory_updated:
                 self.db.commit()
         except Exception:
@@ -779,7 +775,9 @@ class ChatService:
                 paper_titles[p.id] = p.title or p.filename
         col_names: dict[str, str] = {}
         if col_ids:
-            for c in self.db.scalars(select(CollectionORM).where(CollectionORM.id.in_(col_ids))).all():
+            for c in self.db.scalars(
+                select(CollectionORM).where(CollectionORM.id.in_(col_ids))
+            ).all():
                 col_names[c.id] = c.name
 
         blocks: list[str] = []
@@ -873,19 +871,14 @@ class ChatService:
             if str(x).strip()
         ]
         if pinned_notes:
-            sys_prompt += "\n\n【用户钉选的持久约束】\n" + "\n".join(
-                f"- {p}" for p in pinned_notes
-            )
+            sys_prompt += "\n\n【用户钉选的持久约束】\n" + "\n".join(f"- {p}" for p in pinned_notes)
         if rolling_summary:
             sys_prompt += f"\n\n【早期讨论摘要】\n{rolling_summary}"
 
         if notes_context:
             user_prompt = f"<NOTES>\n{notes_context}\n</NOTES>\n\n用户消息：{req.content}"
         else:
-            user_prompt = (
-                "<NOTES>（当前尚未选中具体笔记内容）</NOTES>\n\n"
-                f"用户消息：{req.content}"
-            )
+            user_prompt = f"<NOTES>（当前尚未选中具体笔记内容）</NOTES>\n\n用户消息：{req.content}"
 
         llm_messages = [{"role": "system", "content": sys_prompt}]
         llm_messages.extend(history)

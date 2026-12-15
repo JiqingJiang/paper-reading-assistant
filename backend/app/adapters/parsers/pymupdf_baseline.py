@@ -87,7 +87,9 @@ class PyMuPDFParser:
 
                     raw_text = str(page.get_text("text") or "").strip()  # type: ignore[no-untyped-call]
                     images_on_page = page.get_images(full=True)  # type: ignore[no-untyped-call]
-                    is_ocr = bool(options.force_ocr or (len(raw_text) < 15 and len(images_on_page) > 0))
+                    is_ocr = bool(
+                        options.force_ocr or (len(raw_text) < 15 and len(images_on_page) > 0)
+                    )
                     pages.append(
                         Page(
                             index=p_idx,
@@ -104,7 +106,9 @@ class PyMuPDFParser:
                                 id=f"{paper_id}:{p_idx}:0",
                                 type=BlockType.PARAGRAPH,
                                 order=global_order,
-                                spans=[Span(page=p_idx, bbox=BBox(x0=0.0, y0=0.0, x1=width, y1=height))],
+                                spans=[
+                                    Span(page=p_idx, bbox=BBox(x0=0.0, y0=0.0, x1=width, y1=height))
+                                ],
                                 text=raw_text,
                                 source_parser=self.name,
                             )
@@ -127,7 +131,9 @@ class PyMuPDFParser:
             roman_hits = 0
             for p_idx in range(start_page, min(end_page, start_page + 8)):
                 for a in atoms_by_page.get(p_idx, []):
-                    if (a.is_bold or a.size >= profile.body_size * 1.05) and _ROMAN_L1_RE.match(a.text.strip()):
+                    if (a.is_bold or a.size >= profile.body_size * 1.05) and _ROMAN_L1_RE.match(
+                        a.text.strip()
+                    ):
                         roman_hits += 1
             roman_paper = roman_hits >= 2
 
@@ -191,7 +197,9 @@ class PyMuPDFParser:
                 lines = reconstruct_visual_lines(atoms, col_model, profile.body_size)
 
                 # Extract raw vector drawings, horizontal rules, and raster images
-                drawing_rects, h_rules, image_rects = _extract_drawings_and_images(page, width, height)
+                drawing_rects, h_rules, image_rects = _extract_drawings_and_images(
+                    page, width, height
+                )
 
                 # Pass 3: Column-safe Table detection (find_tables + booktabs horizontal rules)
                 detected_tables = (
@@ -245,7 +253,9 @@ class PyMuPDFParser:
                             id=f"{paper_id}:{p_idx}:{seq}",
                             type=BlockType.TABLE,
                             order=global_order,
-                            spans=[Span(page=p_idx, bbox=BBox(x0=tb[0], y0=tb[1], x1=tb[2], y1=tb[3]))],
+                            spans=[
+                                Span(page=p_idx, bbox=BBox(x0=tb[0], y0=tb[1], x1=tb[2], y1=tb[3]))
+                            ],
                             text=dt.text,
                             table_html=dt.table_html,
                             table_cells=dt.table_cells,
