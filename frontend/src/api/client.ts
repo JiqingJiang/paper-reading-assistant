@@ -317,7 +317,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  updateChatSession: (sessionId: string, payload: { title?: string; settings?: Record<string, unknown> }) =>
+  updateChatSession: (
+    sessionId: string,
+    payload: {
+      title?: string;
+      scope_type?: "paper" | "collection" | "custom" | "library" | "notes";
+      scope_ids?: string[];
+      settings?: Record<string, unknown>;
+    }
+  ) =>
     apiRequest<ChatSessionPublic>(`/chat/sessions/${sessionId}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
@@ -382,6 +390,8 @@ export const api = {
     }),
   deleteMethodology: (id: string) =>
     apiRequest<void>(`/methodologies/${id}`, { method: "DELETE" }),
+  restoreDefaultMethodologies: () =>
+    apiRequest<MethodologyPublic[]>("/methodologies/restore-defaults", { method: "POST" }),
   listNotes: (params?: { paper_id?: string; collection_id?: string; q?: string }) => {
     const qs = new URLSearchParams();
     if (params?.paper_id) qs.set("paper_id", params.paper_id);

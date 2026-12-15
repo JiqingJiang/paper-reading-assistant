@@ -11,7 +11,7 @@
     color: var(--ink);
     font-family: var(--font-ui);
     font-size: 14px;
-    line-height: 1.5;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
@@ -22,7 +22,7 @@
     outline-offset: 2px;
   }
 
-  /* Subtle modern scrollbars */
+  /* Refined scrollbars */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -33,12 +33,12 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background: rgba(148, 163, 184, 0.35);
+    background: rgba(107, 114, 128, 0.25);
     border-radius: 9999px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(100, 116, 139, 0.55);
+    background: rgba(107, 114, 128, 0.45);
   }
 }
 
@@ -55,7 +55,7 @@
 }
 
 .citation-highlight-mark {
-  background-color: rgba(254, 240, 138, 0.62);
+  background-color: rgba(254, 240, 138, 0.68);
   outline: 1.5px solid rgba(217, 119, 6, 0.72);
   mix-blend-mode: multiply;
   animation: highlighter-sweep 350ms ease-out forwards;
@@ -74,20 +74,33 @@
   max-width: 72ch;
 }
 
-/* Subtle Stripe/Linear SaaS ambient grid & glow utilities */
+/* Consumer SaaS luminous mesh & glass utilities */
 .saas-mesh-bg {
-  background-color: #f8fafc;
+  background-color: #f7f6f3;
   background-image:
-    radial-gradient(at 14% 12%, rgba(79, 70, 229, 0.09) 0px, transparent 48%),
-    radial-gradient(at 88% 18%, rgba(124, 58, 237, 0.07) 0px, transparent 44%),
-    radial-gradient(at 52% 94%, rgba(59, 130, 246, 0.06) 0px, transparent 50%);
+    radial-gradient(at 12% 10%, rgba(59, 91, 255, 0.11) 0px, transparent 46%),
+    radial-gradient(at 88% 14%, rgba(124, 77, 255, 0.09) 0px, transparent 44%),
+    radial-gradient(at 50% 96%, rgba(16, 185, 129, 0.06) 0px, transparent 48%);
+}
+
+.saas-hero-surface {
+  background:
+    radial-gradient(circle at 92% 12%, rgba(124, 77, 255, 0.10) 0%, transparent 45%),
+    radial-gradient(circle at 8% 85%, rgba(59, 91, 255, 0.08) 0%, transparent 45%),
+    linear-gradient(135deg, #ffffff 0%, #f9faff 100%);
 }
 
 .saas-dot-pattern {
-  background-image: radial-gradient(rgba(148, 163, 184, 0.24) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(107, 114, 128, 0.18) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 
 .saas-brand-gradient {
-  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  background: linear-gradient(135deg, #3b5bff 0%, #6d4aff 100%);
+}
+
+.saas-glass {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }

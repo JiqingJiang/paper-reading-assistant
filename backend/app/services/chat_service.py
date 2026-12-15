@@ -118,6 +118,23 @@ class ChatService:
         sess = self._get_owned_session(user_id, session_id)
         if req.title is not None:
             sess.title = req.title.strip()
+        if req.scope_type is not None:
+            sess.scope_type = req.scope_type
+        if req.scope_ids is not None:
+            deduped = list(dict.fromkeys(str(x).strip() for x in req.scope_ids if str(x).strip()))
+            effective_scope = req.scope_type or sess.scope_type
+            if effective_scope in ("paper", "custom") and deduped:
+                owned_ids = set(
+                    self.db.scalars(
+                        select(PaperORM.id).where(
+                            PaperORM.user_id == user_id,
+                            PaperORM.id.in_(deduped),
+                        )
+                    ).all()
+                )
+                sess.scope_ids = [pid for pid in deduped if pid in owned_ids]
+            else:
+                sess.scope_ids = deduped
         if req.settings is not None:
             sess.settings = dict(req.settings)
         self.db.commit()
@@ -479,7 +496,11 @@ class ChatService:
 
         is_exploratory = req.reasoning_mode == "exploratory" or (
             active_methodology is not None
-            and active_methodology.id in {"builtin:paper_reviewer", "builtin:multi_innovation_gap"}
+            and (
+                active_methodology.id in {"builtin:paper_reviewer", "builtin:multi_innovation_gap"}
+                or active_methodology.name
+                in {"潜在缺陷与遗漏审计", "找论文创新点（Research Gap）"}
+            )
         )
 
         # Refusal condition 1: max_score < threshold (when rerank is active & not general/exploratory)

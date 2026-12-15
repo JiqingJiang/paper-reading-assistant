@@ -55,6 +55,7 @@
    - **`develop` 分支（默认开发分支）**：所有日常功能开发、缺陷修复、评测迭代与文档更新一律在 `develop` 分支进行（大型特性可从 `develop` 切出 `feat/<slug>` / `fix/<slug>`，完成后合入 `develop`）；
    - **`main` 分支（稳定发布分支）**：仅保留经过完整测试验证的稳定版本，禁止直接在 `main` 上进行零散实验性提交。
 2. **文档同步**：任何架构、数据模型、接口、路由或评测指标变更，必须同步更新对应 `docs/`、`specs/` 与 `README.md`，禁止代码与文档脱节。
-3. **Git 提交格式**：
-   - 遵循 Conventional Commits：`feat|fix|refactor|test|eval|docs|chore(<scope>): <摘要>`；
-   - 按原子任务清晰提交，避免把无关改动塞进同一个 commit。
+3. **Git 提交格式与频率**：
+   - 遵循 Conventional Commits：`feat|fix|refactor|test|eval|docs|chore(<scope>): <中文摘要>`；
+   - **提交信息（commit message）必须使用中文**，专有名词或技术术语可保留英文（如 `feat(ui): 重构 C 端工作区视觉并支持会话标题编辑`）；
+   - **禁止每次小改都自动提交**：AI 助手完成改动后默认保留在工作区，等待用户确认后再统一提交；单个开发分支保持精简的里程碑提交（通常 4～6 条），避免零碎刷屏。

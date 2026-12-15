@@ -13,6 +13,7 @@ export default {
         "accent-soft": "var(--accent-soft)",
         "accent-soft-hover": "var(--accent-soft-hover)",
         highlight: "var(--highlight)",
+        supported: "var(--supported)",
         partial: "var(--partial)",
         unsupported: "var(--unsupported)",
         focus: "var(--focus)",
@@ -30,13 +31,13 @@ export default {
         serif: ['"Source Serif 4"', '"Noto Serif SC"', '"Songti SC"', "serif"],
       },
       boxShadow: {
-        card: "0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px -2px rgba(15, 23, 42, 0.04)",
+        card: "0 1px 2px rgba(17, 24, 39, 0.04), 0 4px 16px -4px rgba(17, 24, 39, 0.05)",
         "card-hover":
-          "0 2px 4px rgba(15, 23, 42, 0.05), 0 10px 24px -4px rgba(79, 70, 229, 0.08)",
+          "0 4px 10px -2px rgba(17, 24, 39, 0.06), 0 14px 28px -6px rgba(59, 91, 255, 0.12)",
         elevated:
-          "0 4px 6px -1px rgba(15, 23, 42, 0.05), 0 18px 40px -8px rgba(15, 23, 42, 0.10)",
+          "0 8px 24px -4px rgba(17, 24, 39, 0.08), 0 24px 48px -12px rgba(17, 24, 39, 0.12)",
         "btn-primary":
-          "0 1px 2px rgba(79, 70, 229, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18)",
+          "0 2px 6px rgba(59, 91, 255, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22)",
       },
     },
   },

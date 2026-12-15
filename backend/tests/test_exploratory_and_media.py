@@ -56,7 +56,7 @@ def test_methodology_mention_and_auto_skill_retrieval():
             "u1", "请用 @潜在缺陷 帮我看看第三节", scope="paper"
         )
         assert m_mention is not None
-        assert m_mention.id == "builtin:paper_reviewer"
+        assert m_mention.name == "潜在缺陷与遗漏审计"
         assert src == "mention"
 
         # 2. Automatic skill retrieval matches group meeting prep
@@ -64,7 +64,7 @@ def test_methodology_mention_and_auto_skill_retrieval():
             "u1", "帮我准备明天的组会汇报和导师可能问的问题", scope="paper"
         )
         assert m_auto is not None
-        assert m_auto.id == "builtin:group_meeting_prep"
+        assert m_auto.name == "组会汇报 + 导师拷问"
         assert src2 == "auto"
 
         # 3. Simple factual query does NOT falsely trigger any methodology

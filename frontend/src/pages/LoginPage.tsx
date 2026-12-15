@@ -4,32 +4,14 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   BookOpenCheck,
+  Check,
   CheckCircle2,
-  ScanSearch,
-  ShieldCheck,
+  FileText,
   Sparkles,
 } from "lucide-react";
 import { api, ApiClientError } from "@/api/client";
 import { useAuthStore } from "@/stores/authStore";
 import { zhCN } from "@/i18n/zh-CN";
-
-const HIGHLIGHTS = [
-  {
-    icon: ScanSearch,
-    title: "句子级原文精准溯源",
-    desc: "每条结论绑定 PDF 页码与荧光笔高亮坐标，点击即回跳原文核对图表与公式。",
-  },
-  {
-    icon: Sparkles,
-    title: "混合检索 + Agent 深度研究",
-    desc: "融合向量、BM25 与 RRF 重排，复杂跨篇综合与多轮追问自动拆解查证。",
-  },
-  {
-    icon: ShieldCheck,
-    title: "内置五层离线评测台",
-    desc: "Recall@8、引用忠实度与全链路耗时可视化追踪，用客观数据证明回答靠谱。",
-  },
-];
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -77,44 +59,62 @@ export function LoginPage() {
 
   return (
     <div className="min-h-full saas-mesh-bg flex items-stretch">
-      <div className="w-full max-w-[1280px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center px-6 py-10 lg:px-12">
-        {/* Left commercial SaaS showcase */}
-        <section className="hidden lg:flex lg:col-span-7 flex-col justify-center pr-4">
-          <div className="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-sheet border border-rule shadow-card text-xs font-medium text-ink-2 mb-6">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>AI 学术研读工作台 · 句子级可溯源问答</span>
+      <div className="w-full max-w-[1260px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center px-6 py-10 lg:px-12">
+        {/* Left commercial C-end product showcase */}
+        <section className="hidden lg:flex lg:col-span-7 flex-col justify-center pr-2">
+          <div className="inline-flex items-center gap-2 self-start px-3.5 py-1.5 rounded-full bg-sheet/90 border border-rule shadow-card text-xs font-medium text-ink-2 mb-6">
+            <Sparkles className="w-3.5 h-3.5 text-accent" />
+            <span>可核验的 AI 论文精读工作台 · 3 分钟上手</span>
           </div>
 
-          <h1 className="text-[38px] leading-[1.18] font-bold tracking-tight text-ink mb-4">
-            像与资深师兄对话一样，
-            <span className="block bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-500 bg-clip-text text-transparent">
-              精读每一篇学术论文
+          <h1 className="text-[42px] leading-[1.16] font-bold tracking-tight text-ink mb-4">
+            读论文不怕 AI 编造，
+            <span className="block bg-gradient-to-r from-[#3b5bff] via-[#6d4aff] to-[#3b5bff] bg-clip-text text-transparent">
+              每句结论都能一键验伪
             </span>
           </h1>
 
           <p className="text-[15px] leading-relaxed text-ink-2 max-w-xl mb-8">
-            上传中英文双栏 PDF，自动解析正文、表格与公式结构。支持单篇精读、跨篇对比表与综述初稿生成，每一句回答都可一键回跳原文高亮核验。
+            上传双栏学术 PDF，自动解析正文、三线表与公式结构。每条回答均附带核验状态角标，点击即 350ms 荧光笔回跳原文精确句段。
           </p>
 
-          <div className="space-y-3.5 max-w-xl mb-8">
-            {HIGHLIGHTS.map(({ icon: Icon, title, desc }) => (
-              <div
-                key={title}
-                className="flex items-start gap-3.5 p-4 rounded-xl bg-sheet/90 backdrop-blur-sm border border-rule/80 shadow-card hover:shadow-card-hover hover:border-accent/25 transition-all"
-              >
-                <div className="w-9 h-9 rounded-lg bg-accent-soft text-accent flex items-center justify-center shrink-0 mt-0.5">
-                  <Icon className="w-[18px] h-[18px]" strokeWidth={1.8} />
-                </div>
-                <div className="min-w-0">
-                  <h2 className="text-sm font-semibold text-ink mb-0.5">{title}</h2>
-                  <p className="text-xs leading-relaxed text-ink-2">{desc}</p>
-                </div>
+          {/* Live-style Product Preview Mockup Card */}
+          <div className="max-w-xl rounded-3xl border border-rule/90 bg-sheet/95 backdrop-blur-md shadow-elevated p-5 mb-7">
+            <div className="flex items-center justify-between pb-3 mb-3.5 border-b border-rule/70">
+              <div className="flex items-center gap-2 text-xs font-medium text-ink">
+                <FileText className="w-4 h-4 text-accent" />
+                <span>Attention Is All You Need.pdf · 第 4 页</span>
               </div>
-            ))}
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">
+                <Check className="w-3 h-3" />
+                <span>原文已核验 96%</span>
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              <div className="text-[13px] leading-relaxed text-ink">
+                多头注意力通过将查询、键和值线性投影到{" "}
+                <span className="font-semibold">h = 8</span> 个平行子空间，使模型能同时关注不同位置与不同表示子空间的信息
+                <span className="inline-flex items-center gap-0.5 ml-1 px-1.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold align-baseline">
+                  [1] ✓
+                </span>
+                。
+              </div>
+
+              <div className="rounded-2xl bg-[#fffdf0] border border-amber-200/90 p-3 text-xs text-ink/90 leading-relaxed">
+                <div className="text-[10px] font-semibold text-amber-700 uppercase tracking-wide mb-1">
+                  原文高亮定位 · Section 3.2.2 Multi-Head Attention
+                </div>
+                <span className="bg-highlight/80 px-1 rounded">
+                  “Multi-head attention allows the model to jointly attend to information from
+                  different representation subspaces at different positions.”
+                </span>
+              </div>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-2">
-            {["版面与图表精准解析", "多供应商模型自由切换", "零 Docker 本地一键运行"].map(
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-ink-2">
+            {["免配 Key 体验样例论文", "API Key 静态加密本地保存", "支持多模型随时切换"].map(
               (item) => (
                 <span key={item} className="inline-flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 text-accent" />
@@ -127,39 +127,39 @@ export function LoginPage() {
 
         {/* Right elevated Auth Card */}
         <section className="lg:col-span-5 flex justify-center lg:justify-end">
-          <div className="w-full max-w-[420px] bg-sheet border border-rule/90 rounded-2xl shadow-elevated p-8">
+          <div className="w-full max-w-[420px] bg-sheet border border-rule/90 rounded-3xl shadow-elevated p-8">
             <div className="mb-6">
               <div className="flex items-center justify-between mb-5">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl saas-brand-gradient text-white flex items-center justify-center shadow-btn-primary">
-                    <BookOpenCheck className="w-4.5 h-4.5" strokeWidth={2} />
+                  <div className="w-10 h-10 rounded-xl saas-brand-gradient text-white flex items-center justify-center shadow-btn-primary">
+                    <BookOpenCheck className="w-5 h-5" strokeWidth={2} />
                   </div>
                   <div>
-                    <div className="font-bold text-[16px] tracking-tight text-ink leading-none">
+                    <div className="font-bold text-[17px] tracking-tight text-ink leading-none">
                       {zhCN.brand}
                     </div>
-                    <div className="text-[11px] text-ink-2 mt-0.5">Research Copilot</div>
+                    <div className="text-[11px] text-ink-2 mt-1">可核验 AI 学术精读</div>
                   </div>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-accent-soft text-accent text-[11px] font-medium">
-                  Workspace
+                <span className="px-2.5 py-0.5 rounded-full bg-accent-soft text-accent text-[11px] font-semibold">
+                  Pro
                 </span>
               </div>
 
-              <h2 className="text-[22px] font-semibold tracking-tight text-ink">
+              <h2 className="text-[22px] font-bold tracking-tight text-ink">
                 {mode === "login" ? zhCN.auth.loginTitle : zhCN.auth.registerTitle}
               </h2>
               <p className="text-xs text-ink-2 mt-1">
                 {mode === "register"
                   ? zhCN.auth.firstUserHint
-                  : "进入你的专属文献库与可溯源研究工作台"}
+                  : "欢迎回来，继续你的可溯源文献精读"}
               </p>
             </div>
 
             {error && (
               <div
                 role="alert"
-                className="mb-4 px-3.5 py-2.5 rounded-lg border border-unsupported/25 bg-red-50 text-unsupported text-xs leading-relaxed"
+                className="mb-4 px-3.5 py-2.5 rounded-xl border border-unsupported/25 bg-red-50 text-unsupported text-xs leading-relaxed"
               >
                 {error}
               </div>
@@ -181,7 +181,7 @@ export function LoginPage() {
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="例如：张明"
-                    className="w-full px-3.5 py-2.5 border border-rule rounded-lg bg-sheet text-ink text-sm placeholder:text-ink-2/60 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-all"
+                    className="w-full px-3.5 py-2.5 border border-rule rounded-xl bg-paper/50 focus:bg-sheet text-ink text-sm placeholder:text-ink-2/60 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-all"
                   />
                 </div>
               )}
@@ -198,7 +198,7 @@ export function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@university.edu"
-                  className="w-full px-3.5 py-2.5 border border-rule rounded-lg bg-sheet text-ink text-sm placeholder:text-ink-2/60 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-all"
+                  className="w-full px-3.5 py-2.5 border border-rule rounded-xl bg-paper/50 focus:bg-sheet text-ink text-sm placeholder:text-ink-2/60 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-all"
                 />
               </div>
 
@@ -215,7 +215,7 @@ export function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={mode === "register" ? "至少 8 位密码" : "输入密码"}
-                  className="w-full px-3.5 py-2.5 border border-rule rounded-lg bg-sheet text-ink text-sm placeholder:text-ink-2/60 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-all"
+                  className="w-full px-3.5 py-2.5 border border-rule rounded-xl bg-paper/50 focus:bg-sheet text-ink text-sm placeholder:text-ink-2/60 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-all"
                 />
               </div>
 
@@ -233,7 +233,7 @@ export function LoginPage() {
                     value={inviteCode}
                     onChange={(e) => setInviteCode(e.target.value)}
                     placeholder="输入管理员提供的邀请码"
-                    className="w-full px-3.5 py-2.5 border border-rule rounded-lg bg-sheet text-ink text-sm placeholder:text-ink-2/60 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-all"
+                    className="w-full px-3.5 py-2.5 border border-rule rounded-xl bg-paper/50 focus:bg-sheet text-ink text-sm placeholder:text-ink-2/60 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-all"
                   />
                 </div>
               )}
@@ -241,7 +241,7 @@ export function LoginPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg saas-brand-gradient hover:brightness-105 active:scale-[0.99] text-white text-sm font-medium shadow-btn-primary transition-all disabled:opacity-50"
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl saas-brand-gradient hover:brightness-105 active:scale-[0.98] text-white text-sm font-semibold shadow-btn-primary transition-all disabled:opacity-50"
               >
                 <span>
                   {submitting
@@ -261,7 +261,7 @@ export function LoginPage() {
                   setMode(mode === "login" ? "register" : "login");
                   setError(null);
                 }}
-                className="text-xs font-medium text-accent hover:text-accent-hover hover:underline transition-colors"
+                className="text-xs font-semibold text-accent hover:text-accent-hover hover:underline transition-colors"
               >
                 {mode === "login" ? zhCN.auth.switchToRegister : zhCN.auth.switchToLogin}
               </button>

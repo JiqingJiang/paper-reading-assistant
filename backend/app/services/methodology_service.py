@@ -8,7 +8,7 @@ from sqlalchemy import Table, select
 from sqlalchemy.orm import Session
 
 from app.db.base import new_uuid7
-from app.db.models import MethodologyORM
+from app.db.models import MethodologyORM, MethodologySeedStateORM
 from app.domain.common import AppError
 from app.domain.methodology import (
     MethodologyCreateRequest,
@@ -236,6 +236,35 @@ class MethodologyService:
         bind = self.db.get_bind()
         if bind is not None:
             cast(Table, MethodologyORM.__table__).create(bind=bind, checkfirst=True)
+            cast(Table, MethodologySeedStateORM.__table__).create(bind=bind, checkfirst=True)
+
+    def _ensure_seeded(self, user_id: str) -> None:
+        """Materialize default methodologies as editable/deletable rows once per user."""
+        if self.db.get(MethodologySeedStateORM, user_id) is not None:
+            return
+        existing_names = set(
+            self.db.scalars(
+                select(MethodologyORM.name).where(MethodologyORM.user_id == user_id)
+            ).all()
+        )
+        for tpl in BUILTIN_METHODOLOGIES:
+            if tpl.name in existing_names:
+                continue
+            self.db.add(
+                MethodologyORM(
+                    id=new_uuid7(),
+                    user_id=user_id,
+                    name=tpl.name,
+                    scope=tpl.scope,
+                    description=tpl.description,
+                    default_prompt=tpl.default_prompt,
+                    recommended_mode=tpl.recommended_mode,
+                    steps=[s.model_dump() for s in tpl.steps],
+                    system_hint=tpl.system_hint,
+                )
+            )
+        self.db.add(MethodologySeedStateORM(user_id=user_id))
+        self.db.commit()
 
     def _orm_to_public(self, row: MethodologyORM) -> MethodologyPublic:
         steps = [MethodologyStep.model_validate(s) for s in (row.steps or [])]
@@ -254,28 +283,41 @@ class MethodologyService:
         )
 
     def list_methodologies(self, user_id: str, scope: str = "all") -> list[MethodologyPublic]:
-        custom_rows = self.db.scalars(
+        self._ensure_seeded(user_id)
+        rows = self.db.scalars(
             select(MethodologyORM)
             .where(MethodologyORM.user_id == user_id)
-            .order_by(MethodologyORM.created_at.desc())
+            .order_by(MethodologyORM.created_at.asc(), MethodologyORM.id.asc())
         ).all()
-        items = list(BUILTIN_METHODOLOGIES) + [self._orm_to_public(r) for r in custom_rows]
+        items = [self._orm_to_public(r) for r in rows]
         if scope in ("paper", "multi"):
             items = [m for m in items if m.scope in (scope, "both")]
         return items
 
     def get_methodology(self, user_id: str, methodology_id: str) -> MethodologyPublic | None:
-        if methodology_id in _BUILTIN_MAP:
-            return _BUILTIN_MAP[methodology_id]
+        self._ensure_seeded(user_id)
         row = self.db.scalar(
             select(MethodologyORM).where(
                 MethodologyORM.id == methodology_id,
                 MethodologyORM.user_id == user_id,
             )
         )
-        return self._orm_to_public(row) if row is not None else None
+        if row is not None:
+            return self._orm_to_public(row)
+        # Backward compatibility: allow resolving legacy builtin:* IDs by template name
+        if methodology_id in _BUILTIN_MAP:
+            legacy = _BUILTIN_MAP[methodology_id]
+            by_name = self.db.scalar(
+                select(MethodologyORM).where(
+                    MethodologyORM.user_id == user_id,
+                    MethodologyORM.name == legacy.name,
+                )
+            )
+            return self._orm_to_public(by_name) if by_name is not None else legacy
+        return None
 
     def create_methodology(self, user_id: str, req: MethodologyCreateRequest) -> MethodologyPublic:
+        self._ensure_seeded(user_id)
         default_prompt = (
             req.default_prompt.strip() or f"请严格按照「{req.name.strip()}」方法论分析当前文献。"
         )
@@ -298,8 +340,7 @@ class MethodologyService:
     def update_methodology(
         self, user_id: str, methodology_id: str, req: MethodologyUpdateRequest
     ) -> MethodologyPublic:
-        if methodology_id in _BUILTIN_MAP:
-            raise AppError("BUILTIN_READONLY", "内置科研方法论不可修改，请新建自定义方法论。", 400)
+        self._ensure_seeded(user_id)
         row = self.db.scalar(
             select(MethodologyORM).where(
                 MethodologyORM.id == methodology_id,
@@ -327,8 +368,7 @@ class MethodologyService:
         return self._orm_to_public(row)
 
     def delete_methodology(self, user_id: str, methodology_id: str) -> None:
-        if methodology_id in _BUILTIN_MAP:
-            raise AppError("BUILTIN_READONLY", "内置科研方法论不可删除。", 400)
+        self._ensure_seeded(user_id)
         row = self.db.scalar(
             select(MethodologyORM).where(
                 MethodologyORM.id == methodology_id,
@@ -339,6 +379,36 @@ class MethodologyService:
             raise AppError("METHODOLOGY_NOT_FOUND", "未找到该方法论模板。", 404)
         self.db.delete(row)
         self.db.commit()
+
+    def restore_defaults(self, user_id: str) -> list[MethodologyPublic]:
+        """Restore any deleted default methodology templates without overwriting customized ones."""
+        self._ensure_seeded(user_id)
+        existing_names = set(
+            self.db.scalars(
+                select(MethodologyORM.name).where(MethodologyORM.user_id == user_id)
+            ).all()
+        )
+        added = False
+        for tpl in BUILTIN_METHODOLOGIES:
+            if tpl.name in existing_names:
+                continue
+            self.db.add(
+                MethodologyORM(
+                    id=new_uuid7(),
+                    user_id=user_id,
+                    name=tpl.name,
+                    scope=tpl.scope,
+                    description=tpl.description,
+                    default_prompt=tpl.default_prompt,
+                    recommended_mode=tpl.recommended_mode,
+                    steps=[s.model_dump() for s in tpl.steps],
+                    system_hint=tpl.system_hint,
+                )
+            )
+            added = True
+        if added:
+            self.db.commit()
+        return self.list_methodologies(user_id, scope="all")
 
     def resolve_methodology_for_query(
         self,
@@ -359,8 +429,7 @@ class MethodologyService:
             return None, "none"
 
         candidates = self.list_methodologies(user_id, scope=scope)
-        # Prefer custom user methodologies when names collide
-        ordered = sorted(candidates, key=lambda m: (m.is_builtin, -len(m.name)))
+        ordered = sorted(candidates, key=lambda m: -len(m.name))
 
         # 1. Explicit @mention in prompt text
         if "@" in q:
@@ -459,6 +528,12 @@ _BUILTIN_AUTO_SIGNALS: dict[str, tuple[str, ...]] = {
     ),
 }
 
+_BUILTIN_SIGNALS_BY_NAME: dict[str, tuple[str, ...]] = {
+    m.name: _BUILTIN_AUTO_SIGNALS[m.id]
+    for m in BUILTIN_METHODOLOGIES
+    if m.id in _BUILTIN_AUTO_SIGNALS
+}
+
 
 def _score_methodology_match(m: MethodologyPublic, q_lower: str) -> int:
     """Compute intent match score for automatic skill retrieval (threshold >= 2)."""
@@ -466,7 +541,7 @@ def _score_methodology_match(m: MethodologyPublic, q_lower: str) -> int:
     if m.name.lower() in q_lower:
         score += 4
 
-    signals = _BUILTIN_AUTO_SIGNALS.get(m.id, ())
+    signals = _BUILTIN_AUTO_SIGNALS.get(m.id) or _BUILTIN_SIGNALS_BY_NAME.get(m.name, ())
     if signals:
         hits = sum(1 for kw in signals if kw in q_lower)
         if hits >= 2:
@@ -476,14 +551,13 @@ def _score_methodology_match(m: MethodologyPublic, q_lower: str) -> int:
         return score
 
     # Custom user methodology: match by step titles
-    if not m.is_builtin:
-        step_hits = 0
-        for st in m.steps:
-            clean_title = st.title.lstrip("0123456789.、 ").strip().lower()
-            if len(clean_title) >= 3 and clean_title in q_lower:
-                step_hits += 1
-        if step_hits >= 1:
-            score += 2
+    step_hits = 0
+    for st in m.steps:
+        clean_title = st.title.lstrip("0123456789.、 ").strip().lower()
+        if len(clean_title) >= 3 and clean_title in q_lower:
+            step_hits += 1
+    if step_hits >= 1:
+        score += 2
     return score
 
 

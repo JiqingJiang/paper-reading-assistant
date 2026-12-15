@@ -1286,11 +1286,11 @@ export function ReaderPage() {
         )}
 
         {/* Center continuous vertical PDF viewport */}
-        <section className="flex-1 min-w-0 flex flex-col bg-[#f1f5f9]">
+        <section className="relative flex-1 min-w-0 flex flex-col bg-[#f1f0ec]">
           <div
             ref={scrollContainerRef}
             onScroll={handleViewportScroll}
-            className="flex-1 overflow-auto p-6"
+            className="flex-1 overflow-auto px-6 pt-6 pb-20"
           >
             {paper.status !== "ready" ? (
               <div className="h-full flex items-center justify-center text-sm text-ink-2">
@@ -1327,82 +1327,86 @@ export function ReaderPage() {
             )}
           </div>
 
-          {/* Bottom PDF toolbar */}
-          <div className="h-10 px-4 border-t border-rule bg-sheet flex items-center justify-center gap-4 text-xs text-ink-2 shrink-0">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={currentPage <= 0}
-                onClick={() => scrollToLocation(Math.max(0, currentPage - 1))}
-                className="p-1 rounded hover:bg-paper disabled:opacity-30"
-                aria-label="上一页"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="tabular-nums text-ink">
-                第 {currentPage + 1} / {totalPages} 页
-              </span>
-              <button
-                type="button"
-                disabled={currentPage >= totalPages - 1}
-                onClick={() => scrollToLocation(Math.min(totalPages - 1, currentPage + 1))}
-                className="p-1 rounded hover:bg-paper disabled:opacity-30"
-                aria-label="下一页"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-
-            <span className="text-rule">|</span>
-
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.15).toFixed(2)))}
-                className="p-1 rounded hover:bg-paper"
-                aria-label="缩小"
-              >
-                <ZoomOut className="w-3.5 h-3.5" />
-              </button>
-              <span className="w-11 text-center tabular-nums">{Math.round(zoom * 100)}%</span>
-              <button
-                type="button"
-                onClick={() => setZoom((z) => Math.min(1.8, +(z + 0.15).toFixed(2)))}
-                className="p-1 rounded hover:bg-paper"
-                aria-label="放大"
-              >
-                <ZoomIn className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <span className="text-rule">|</span>
-
-            <button
-              type="button"
-              onClick={() => setShowLayoutBoxes((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] border transition-colors ${
-                showLayoutBoxes
-                  ? "border-accent bg-accent-soft text-accent font-medium"
-                  : "border-rule text-ink-2 hover:text-ink"
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>版面框</span>
-            </button>
-
-            {returnJump && (
-              <>
-                <span className="text-rule">|</span>
+          {/* Floating Glassmorphic PDF Pill Toolbar */}
+          <div className="pointer-events-none absolute bottom-4 inset-x-0 flex justify-center px-4 z-20">
+            <div className="pointer-events-auto saas-glass border border-rule/90 shadow-elevated rounded-full px-4 py-1.5 flex items-center gap-3 text-xs text-ink-2">
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={handleReturnJump}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] border border-accent/40 bg-accent-soft text-accent font-medium hover:bg-accent-soft-hover transition-colors"
+                  disabled={currentPage <= 0}
+                  onClick={() => scrollToLocation(Math.max(0, currentPage - 1))}
+                  className="p-1.5 rounded-full hover:bg-paper text-ink disabled:opacity-30 transition-colors"
+                  aria-label="上一页"
                 >
-                  <Undo2 className="w-3.5 h-3.5" />
-                  <span>返回第 {returnJump.page + 1} 页</span>
+                  <ChevronLeft className="w-4 h-4" />
                 </button>
-              </>
-            )}
+                <span className="tabular-nums font-medium text-ink px-1">
+                  {currentPage + 1} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages - 1}
+                  onClick={() => scrollToLocation(Math.min(totalPages - 1, currentPage + 1))}
+                  className="p-1.5 rounded-full hover:bg-paper text-ink disabled:opacity-30 transition-colors"
+                  aria-label="下一页"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              <span className="h-3.5 w-px bg-rule" />
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.15).toFixed(2)))}
+                  className="p-1.5 rounded-full hover:bg-paper text-ink transition-colors"
+                  aria-label="缩小"
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                </button>
+                <span className="w-10 text-center tabular-nums font-medium text-ink">
+                  {Math.round(zoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.min(1.8, +(z + 0.15).toFixed(2)))}
+                  className="p-1.5 rounded-full hover:bg-paper text-ink transition-colors"
+                  aria-label="放大"
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <span className="h-3.5 w-px bg-rule" />
+
+              <button
+                type="button"
+                onClick={() => setShowLayoutBoxes((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full transition-colors ${
+                  showLayoutBoxes
+                    ? "bg-accent-soft text-accent font-semibold"
+                    : "text-ink-2 hover:text-ink hover:bg-paper"
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>版面框</span>
+              </button>
+
+              {returnJump && (
+                <>
+                  <span className="h-3.5 w-px bg-rule" />
+                  <button
+                    type="button"
+                    onClick={handleReturnJump}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent text-white font-medium hover:bg-accent-hover transition-colors"
+                  >
+                    <Undo2 className="w-3.5 h-3.5" />
+                    <span>返回第 {returnJump.page + 1} 页</span>
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </section>
 

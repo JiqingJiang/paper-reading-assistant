@@ -363,6 +363,16 @@ class MethodologyORM(TimestampMixin, Base):
     system_hint: Mapped[str] = mapped_column(Text, nullable=False, default="")
 
 
+class MethodologySeedStateORM(TimestampMixin, Base):
+    """Tracks whether default methodology templates have been seeded for a user."""
+
+    __tablename__ = "methodology_seed_state"
+
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
 class LLMProviderORM(TimestampMixin, Base):
     __tablename__ = "llm_providers"
 

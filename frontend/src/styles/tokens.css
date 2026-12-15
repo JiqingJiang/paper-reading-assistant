@@ -1,27 +1,29 @@
-/* PaperLens Design Tokens — Modern Bright SaaS (Stripe / Linear Inspired) */
+/* PaperLens Design Tokens — Consumer-Grade Modern AI Workspace */
 :root {
-  --paper: #f8fafc;
+  --paper: #f7f6f3;
   --sheet: #ffffff;
-  --ink: #0f172a;
-  --ink-2: #64748b;
-  --rule: #e2e8f0;
+  --ink: #111827;
+  --ink-2: #6b7280;
+  --rule: #e6e4de;
 
-  --accent: #4f46e5;
-  --accent-hover: #4338ca;
+  --accent: #3b5bff;
+  --accent-hover: #2d4aeb;
   --accent-soft: #eef2ff;
   --accent-soft-hover: #e0e7ff;
-  --accent-secondary: #7c3aed;
+  --accent-secondary: #7c4dff;
 
   --highlight: #fef08a;
+  --supported: #059669;
+  --supported-soft: #ecfdf5;
   --partial: #d97706;
   --partial-soft: #fffbeb;
   --unsupported: #dc2626;
   --unsupported-soft: #fef2f2;
-  --focus: #4f46e5;
+  --focus: #3b5bff;
 
-  --radius-control: 8px;
-  --radius-panel: 12px;
-  --radius-page: 4px;
+  --radius-control: 10px;
+  --radius-panel: 16px;
+  --radius-page: 6px;
 
   --font-ui: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-reading: "Source Serif 4", "Noto Serif SC", "Songti SC", serif;

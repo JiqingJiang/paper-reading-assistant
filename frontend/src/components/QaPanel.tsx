@@ -40,7 +40,6 @@ import {
   mergeChatItemsIntoNote,
 } from "@/components/CitationMediaStrip";
 import { MarkdownWithCitations, getCitationBadgeMeta } from "@/components/MarkdownWithCitations";
-import { MethodologyBar } from "@/components/MethodologyBar";
 import {
   MethodologyMentionPopover,
   applyMentionToInput,
@@ -624,19 +623,6 @@ export function QaPanel({
         )}
       </div>
 
-      <MethodologyBar
-        scope="paper"
-        selectedId={activeMethodology?.id}
-        disabled={sending}
-        onSelect={(m: MethodologyPublic, expandedPrompt: string) => {
-          setActiveMethodology(m);
-          if (isExploratoryMethodology(m.id)) {
-            setReasoningMode("exploratory");
-          }
-          setInput(expandedPrompt);
-          textareaRef.current?.focus();
-        }}
-      />
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {loadingHistory ? (

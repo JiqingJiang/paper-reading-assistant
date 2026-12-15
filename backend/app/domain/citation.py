@@ -65,6 +65,8 @@ class ChatSessionCreateRequest(BaseModel):
 
 class ChatSessionUpdateRequest(BaseModel):
     title: str | None = Field(default=None, max_length=255)
+    scope_type: Literal["paper", "collection", "custom", "library", "notes"] | None = None
+    scope_ids: list[str] | None = None
     settings: dict[str, Any] | None = None
 
 

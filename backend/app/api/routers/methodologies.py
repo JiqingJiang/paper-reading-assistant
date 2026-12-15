@@ -51,3 +51,11 @@ def delete_methodology(
     svc: MethodologyService = Depends(get_methodology_service),
 ) -> None:
     svc.delete_methodology(current_user.id, methodology_id)
+
+
+@router.post("/restore-defaults", response_model=list[MethodologyPublic])
+def restore_default_methodologies(
+    current_user: UserPublic = Depends(get_current_user),
+    svc: MethodologyService = Depends(get_methodology_service),
+) -> list[MethodologyPublic]:
+    return svc.restore_defaults(current_user.id)
