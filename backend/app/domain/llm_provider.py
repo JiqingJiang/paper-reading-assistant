@@ -53,3 +53,16 @@ class LLMProviderTestResponse(BaseModel):
     ok: bool
     message: str
     latency_ms: int | None = None
+
+
+class LLMProviderDiscoverModelsRequest(BaseModel):
+    provider_type: str = Field(default="openai_compatible", max_length=64)
+    base_url: str = Field(min_length=1, max_length=512)
+    api_key: str = Field(default="", max_length=512)
+    provider_id: str | None = None
+
+
+class LLMProviderDiscoverModelsResponse(BaseModel):
+    ok: bool
+    models: list[str] = Field(default_factory=list)
+    message: str = ""

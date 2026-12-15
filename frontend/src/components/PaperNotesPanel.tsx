@@ -199,7 +199,7 @@ export function PaperNotesPanel({ paperId, currentPage, onLocateCitation }: Prop
             onClick={() => setMode("edit")}
             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] ${
               mode === "edit"
-                ? "bg-[#e9f1ee] text-accent font-medium"
+                ? "bg-accent-soft text-accent font-medium"
                 : "text-ink-2 hover:text-ink"
             }`}
           >
@@ -212,7 +212,7 @@ export function PaperNotesPanel({ paperId, currentPage, onLocateCitation }: Prop
             onClick={() => setMode("preview")}
             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] disabled:opacity-40 ${
               mode === "preview"
-                ? "bg-[#e9f1ee] text-accent font-medium"
+                ? "bg-accent-soft text-accent font-medium"
                 : "text-ink-2 hover:text-ink"
             }`}
           >
@@ -269,7 +269,7 @@ export function PaperNotesPanel({ paperId, currentPage, onLocateCitation }: Prop
                 type="button"
                 disabled={!draftContent.trim() || saving}
                 onClick={() => (creatingNew ? createMutation.mutate() : updateMutation.mutate())}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-[6px] bg-accent hover:bg-[#1c463b] text-white text-xs font-medium disabled:opacity-40"
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-[6px] bg-accent hover:bg-accent-hover text-white text-xs font-medium disabled:opacity-40"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{saving ? "保存中…" : creatingNew ? "保存新笔记" : "保存更改"}</span>

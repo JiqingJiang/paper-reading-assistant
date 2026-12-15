@@ -34,10 +34,24 @@ JobHandler = Callable[[Session, JobRecord], None]
 
 def build_default_handlers(settings: Settings) -> dict[str, JobHandler]:
     storage = LocalFileStorage(settings.data_dir)
-    pipeline = ParsingPipeline(settings)
-    indexer = IndexingPipeline(settings)
+    _pipeline: ParsingPipeline | None = None
+    _indexer: IndexingPipeline | None = None
+
+    def _get_pipeline() -> ParsingPipeline:
+        nonlocal _pipeline
+        if _pipeline is None:
+            _pipeline = ParsingPipeline(settings)
+        return _pipeline
+
+    def _get_indexer() -> IndexingPipeline:
+        nonlocal _indexer
+        if _indexer is None:
+            _indexer = IndexingPipeline(settings)
+        return _indexer
 
     def handle_parse(db: Session, job: JobRecord) -> None:
+        pipeline = _get_pipeline()
+        indexer = _get_indexer()
         paper_id = str(job.payload.get("paper_id", ""))
         paper = db.get(PaperORM, paper_id)
         if paper is None:

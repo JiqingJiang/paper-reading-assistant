@@ -9,10 +9,13 @@ import {
   Pencil,
   Plus,
   Save,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { api, type CitationItem, type NotePublic } from "@/api/client";
 import { MarkdownWithCitations } from "@/components/MarkdownWithCitations";
+import { NoteAiChatPanel } from "@/components/NoteAiChatPanel";
+import { ResizeHandle, useResizableWidth } from "@/components/ResizableHandle";
 
 function extractNoteCitations(note: NotePublic): CitationItem[] {
   const ref = (note.source_ref ?? {}) as Record<string, unknown>;
@@ -39,6 +42,22 @@ export function NotesPage() {
   const [filterCollectionId, setFilterCollectionId] = useState<string>("");
   const [selectedId, setSelectedId] = useState<string | null>(locState?.noteId ?? null);
   const [viewMode, setViewMode] = useState<"preview" | "edit">("preview");
+  const [showAiChat, setShowAiChat] = useState(true);
+
+  const leftSidebar = useResizableWidth({
+    storageKey: "paperlens.notes.leftWidth",
+    defaultWidth: 288,
+    minWidth: 220,
+    maxWidth: 460,
+    side: "left",
+  });
+  const rightSidebar = useResizableWidth({
+    storageKey: "paperlens.notes.aiWidth",
+    defaultWidth: 400,
+    minWidth: 320,
+    maxWidth: 640,
+    side: "right",
+  });
 
   // Editor state
   const [editContent, setEditContent] = useState("");
@@ -158,12 +177,38 @@ export function NotesPage() {
     });
   };
 
+  const handleAppendAiToCurrentNote = async (markdown: string) => {
+    if (!activeNote) return;
+    const base = (viewMode === "edit" ? editContent : activeNote.content_md).trimEnd();
+    const nextContent = `${base}\n\n---\n\n### AI 讨论补充\n\n${markdown}`;
+    await api.updateNote(activeNote.id, { content_md: nextContent });
+    setEditContent(nextContent);
+    qc.invalidateQueries({ queryKey: ["notes"] });
+  };
+
+  const handleCreateNoteFromAi = async (markdown: string) => {
+    const created = await api.createNote({
+      content_md: markdown,
+      source_type: "qa",
+      paper_id: activeNote?.paper_id ?? null,
+      collection_id: activeNote?.collection_id ?? null,
+      tags: ["笔记讨论"],
+    });
+    setCreatingNew(false);
+    setSelectedId(created.id);
+    setViewMode("preview");
+    qc.invalidateQueries({ queryKey: ["notes"] });
+  };
+
   const activeCitations = activeNote ? extractNoteCitations(activeNote) : [];
 
   return (
     <div className="h-full flex bg-paper">
       {/* Left sidebar: search, filter & notes list */}
-      <aside className="w-80 border-r border-rule bg-sheet flex flex-col shrink-0">
+      <aside
+        style={{ width: leftSidebar.width }}
+        className="border-r border-rule bg-sheet flex flex-col shrink-0"
+      >
         <div className="p-3.5 border-b border-rule space-y-2.5">
           <div className="flex items-center justify-between">
             <h1 className="text-sm font-semibold text-ink">双向锚定笔记（{notes.length}）</h1>
@@ -171,7 +216,7 @@ export function NotesPage() {
               <button
                 type="button"
                 onClick={startNewNote}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-[5px] bg-accent text-white text-xs font-medium hover:bg-[#1c463b]"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-[5px] bg-accent text-white text-xs font-medium hover:bg-accent-hover"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>新建</span>
@@ -208,7 +253,7 @@ export function NotesPage() {
                 onClick={() => setFilterType(k)}
                 className={`flex-1 py-1 rounded-[5px] font-medium ${
                   filterType === k
-                    ? "bg-[#e9f1ee] text-accent"
+                    ? "bg-accent-soft text-accent"
                     : "text-ink-2 hover:bg-paper hover:text-ink"
                 }`}
               >
@@ -268,7 +313,7 @@ export function NotesPage() {
                   }}
                   className={`w-full text-left p-2.5 rounded-[6px] border transition-colors ${
                     isSelected
-                      ? "border-accent/50 bg-[#e9f1ee]/70"
+                      ? "border-accent/50 bg-accent-soft/70"
                       : "border-transparent hover:bg-paper"
                   }`}
                 >
@@ -293,7 +338,14 @@ export function NotesPage() {
         </div>
       </aside>
 
-      {/* Right pane: Preview (with clickable PDF citation anchors) or Edit & Move */}
+      <ResizeHandle
+        onMouseDown={leftSidebar.onMouseDown}
+        onDoubleClick={leftSidebar.onDoubleClick}
+        isDragging={leftSidebar.isDragging}
+        label="拖动调整笔记列表侧边栏宽度（双击恢复默认）"
+      />
+
+      {/* Center pane: Preview (with clickable PDF citation anchors) or Edit & Move */}
       <main className="flex-1 min-w-0 flex flex-col">
         {!creatingNew && !activeNote ? (
           <div className="flex-1 flex items-center justify-center text-sm text-ink-2">
@@ -315,7 +367,7 @@ export function NotesPage() {
                             state: { fromNotes: true, fromNoteId: activeNote.id },
                           })
                         }
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[#e9f1ee] text-accent hover:bg-[#dce9e4] truncate max-w-[260px]"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-accent-soft text-accent hover:bg-accent-soft-hover truncate max-w-[260px]"
                         title="打开关联论文"
                       >
                         <BookOpen className="w-3 h-3 shrink-0" />
@@ -361,6 +413,20 @@ export function NotesPage() {
                     </button>
                   </div>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowAiChat((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border text-xs whitespace-nowrap transition-colors ${
+                    showAiChat
+                      ? "border-accent/40 bg-accent-soft text-accent font-medium"
+                      : "border-rule bg-paper/50 text-ink-2 hover:text-ink"
+                  }`}
+                  title={showAiChat ? "收起 AI 笔记讨论面板" : "展开 AI 笔记讨论面板"}
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>AI 讨论</span>
+                </button>
 
                 {!creatingNew && activeNote && (
                   <button
@@ -451,7 +517,7 @@ export function NotesPage() {
                       onClick={() =>
                         creatingNew ? createMutation.mutate() : updateMutation.mutate()
                       }
-                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-[6px] bg-accent hover:bg-[#1c463b] text-white text-xs font-medium disabled:opacity-40"
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-[6px] bg-accent hover:bg-accent-hover text-white text-xs font-medium disabled:opacity-40"
                     >
                       <Save className="w-3.5 h-3.5" />
                       <span>
@@ -470,7 +536,7 @@ export function NotesPage() {
                         {activeNote.tags.map((tag) => (
                           <span
                             key={tag}
-                            className="px-2 py-0.5 rounded-[4px] bg-[#e9f1ee] text-accent text-[11px] font-medium"
+                            className="px-2 py-0.5 rounded-[4px] bg-accent-soft text-accent text-[11px] font-medium"
                           >
                             #{tag}
                           </span>
@@ -515,6 +581,30 @@ export function NotesPage() {
           </>
         )}
       </main>
+
+      {/* Right sidebar: AI Note Discussion */}
+      {showAiChat && (
+        <>
+          <ResizeHandle
+            onMouseDown={rightSidebar.onMouseDown}
+            onDoubleClick={rightSidebar.onDoubleClick}
+            isDragging={rightSidebar.isDragging}
+            label="拖动调整 AI 笔记讨论侧边栏宽度（双击恢复默认）"
+          />
+          <aside
+            style={{ width: rightSidebar.width }}
+            className="border-l border-rule bg-sheet flex flex-col shrink-0"
+          >
+            <NoteAiChatPanel
+              activeNote={activeNote}
+              visibleNotes={notes}
+              liveDraft={viewMode === "edit" || creatingNew ? editContent : null}
+              onAppendToCurrentNote={handleAppendAiToCurrentNote}
+              onCreateNoteFromAi={handleCreateNoteFromAi}
+            />
+          </aside>
+        </>
+      )}
     </div>
   );
 }

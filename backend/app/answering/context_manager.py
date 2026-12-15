@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import re
+from datetime import UTC, datetime
 
 from app.adapters.llm.client import LLMClient
 from app.db.models import ChatMessageORM, ChatSessionORM
@@ -172,6 +174,173 @@ def _summarize_overflow_messages(
         snippets.append(f"{prefix}: {txt[:90]}")
     combined = "；".join(snippets)
     return combined[-600:] if len(combined) > 600 else combined
+
+
+def _extract_json_object(raw: str) -> dict[str, object] | None:
+    text = raw.strip()
+    if not text:
+        return None
+    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S)
+    if fenced:
+        text = fenced.group(1)
+    else:
+        brace = re.search(r"\{.*\}", text, re.S)
+        if brace:
+            text = brace.group(0)
+    try:
+        parsed = json.loads(text)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        return None
+
+
+def _merge_pinned_notes(
+    existing: list[str],
+    candidates: list[str],
+    dismissed: set[str],
+    max_items: int = 8,
+) -> list[str]:
+    merged: list[str] = []
+    seen_norm: set[str] = set()
+
+    def _norm(s: str) -> str:
+        return re.sub(r"[\s，。；：、,.!?;:]+", "", s).lower()
+
+    dismissed_norm = {_norm(x) for x in dismissed if x.strip()}
+    for item in existing:
+        cleaned = item.strip()
+        if not cleaned:
+            continue
+        key = _norm(cleaned)
+        if key and key not in seen_norm:
+            seen_norm.add(key)
+            merged.append(cleaned)
+
+    for item in candidates:
+        cleaned = str(item).strip().lstrip("-•* ").strip()
+        if not cleaned or len(cleaned) < 4:
+            continue
+        cleaned = cleaned[:140]
+        key = _norm(cleaned)
+        if not key or key in seen_norm or key in dismissed_norm:
+            continue
+        seen_norm.add(key)
+        merged.append(cleaned)
+        if len(merged) >= max_items:
+            break
+
+    return merged[:max_items]
+
+
+def update_session_memory_from_messages(
+    sess: ChatSessionORM,
+    all_msgs: list[ChatMessageORM],
+    llm: LLMClient,
+    *,
+    force: bool = False,
+) -> bool:
+    """Automatically extract rolling summary & persistent key constraints/conclusions into session settings.
+
+    Users can inspect, edit, or remove any generated item in the Session Memory modal.
+    """
+    valid_msgs = [m for m in all_msgs if m.content.strip() and m.status != "error"]
+    if not valid_msgs:
+        return False
+
+    settings_dict = dict(sess.settings or {})
+    last_msg_id = valid_msgs[-1].id
+    if not force and settings_dict.get("memory_last_msg_id") == last_msg_id:
+        return False
+
+    existing_summary = str(settings_dict.get("rolling_summary") or "").strip()
+    existing_pins = [
+        str(x).strip()
+        for x in (settings_dict.get("pinned_notes") or [])
+        if str(x).strip()
+    ]
+    dismissed_pins = {
+        str(x).strip()
+        for x in (settings_dict.get("dismissed_pins") or [])
+        if str(x).strip()
+    }
+
+    recent_window = valid_msgs[-8:]
+    turn_lines = [
+        f"{'用户' if m.role == 'user' else '助手'}: {compact_message_for_history(m.content, max_tokens=260)}"
+        for m in recent_window
+    ]
+
+    next_summary = existing_summary
+    new_pin_candidates: list[str] = []
+
+    if llm.is_configured:
+        prompt_parts: list[str] = []
+        if existing_summary:
+            prompt_parts.append(f"[当前会话摘要]\n{existing_summary}")
+        if existing_pins:
+            prompt_parts.append("[当前已钉选要点]\n" + "\n".join(f"- {p}" for p in existing_pins))
+        prompt_parts.append("[近期对话记录]\n" + "\n".join(turn_lines))
+
+        try:
+            raw, _ = llm.chat_completion(
+                [
+                    {
+                        "role": "system",
+                        "content": (
+                            "你是科研论文会话记忆提炼助手。请根据对话内容，自动维护两项防遗忘记忆，并严格输出 JSON：\n"
+                            "{\n"
+                            '  "rolling_summary": "不超过 320 字的中文结构化研究摘要，记录已讨论的论文/方法/实验指标与当前进展",\n'
+                            '  "pinned_notes": ["1 到 4 条最关键的持久约束、研究视角或已验证核心结论，每条不超过 50 字"]\n'
+                            "}\n"
+                            "要求：只提炼真实出现在对话中的实体、约束和结论，不要编造，不要输出 JSON 以外的解释。"
+                        ),
+                    },
+                    {"role": "user", "content": "\n\n".join(prompt_parts)},
+                ],
+                max_tokens=900,
+                temperature=0.1,
+            )
+            parsed = _extract_json_object(raw)
+            if parsed:
+                cand_summary = str(parsed.get("rolling_summary") or "").strip()
+                if cand_summary:
+                    next_summary = cand_summary[:800]
+                cand_pins = parsed.get("pinned_notes")
+                if isinstance(cand_pins, list):
+                    new_pin_candidates = [str(x).strip() for x in cand_pins if str(x).strip()]
+        except Exception:
+            pass
+
+    # Deterministic fallback when offline or LLM returned unparseable output
+    if not next_summary:
+        user_qs = [m.content.strip().replace("\n", " ")[:80] for m in recent_window if m.role == "user"]
+        asst_ans = [
+            re.sub(r"\s+", " ", m.content.strip())[:110]
+            for m in recent_window
+            if m.role == "assistant"
+        ]
+        parts: list[str] = []
+        if user_qs:
+            parts.append("关注问题：" + "；".join(user_qs[-3:]))
+        if asst_ans:
+            parts.append("阶段结论：" + asst_ans[-1])
+        next_summary = "\n".join(parts)[:600]
+
+    if not new_pin_candidates:
+        # Extract concise user focus/constraint from the latest user turn as a helpful starter pin
+        last_user = next((m.content.strip() for m in reversed(recent_window) if m.role == "user"), "")
+        if last_user:
+            clean_q = re.sub(r"\s+", " ", last_user)[:60]
+            new_pin_candidates.append(f"当前研究焦点：{clean_q}")
+
+    merged_pins = _merge_pinned_notes(existing_pins, new_pin_candidates, dismissed_pins, max_items=8)
+
+    settings_dict["rolling_summary"] = next_summary
+    settings_dict["pinned_notes"] = merged_pins
+    settings_dict["memory_last_msg_id"] = last_msg_id
+    settings_dict["memory_auto_updated_at"] = datetime.now(UTC).isoformat()
+    sess.settings = settings_dict
+    return True
 
 
 def prepare_session_context(

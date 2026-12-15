@@ -1,55 +1,65 @@
-# PaperLens · 学术文献研读助手
+<p align="center">
+  <img src="docs/assets/hero-banner.svg" alt="PaperLens — 学术文献研读助手" width="100%" />
+</p>
 
-> 上传论文 PDF（中英文、单双栏混排、带图表公式），像跟一位读过这些论文的师兄对话一样提问。每一句回答都能**点回原文的具体位置**；多篇论文能一键生成**带出处的对比表**和**综述初稿**；系统自带**五层评测台**，用数据说明"它到底靠不靠谱"。
+<p align="center">
+  <a href="#界面预览">界面预览</a> ·
+  <a href="#核心能力">核心能力</a> ·
+  <a href="#实测效果">实测效果</a> ·
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#文档">文档</a>
+</p>
 
-本项目已按 **SDD（Spec-Driven Development）** 完成全部 **M0–M6** 里程碑研发，支持 **macOS / Windows / Linux 零 Docker 一键本地运行** 与 **Docker Compose 单机生产部署**。
+**PaperLens** 是一款面向学术论文精读、句子级可溯源问答与检索评测的全栈 AI 工作台。上传复杂学术 PDF 后，每条回答都附带可点击的引文角标与核验状态，一键回跳原文精确位置并高亮；内置多模型热切换、LangGraph 研究引擎与官方 RAGAS 评测闭环。
 
-## 核心特性
+## 界面预览
 
-1. **复杂学术 PDF 解析与可视化（M2）**：MinerU（本地/云）+ PyMuPDF 结构化/基线适配器、P1–P14 后处理流水线（页眉页脚剔除、分带阅读顺序修复、连字符与跨页合并、章节树、合并单元格网格展开、双语元数据、质量自检）、前端三栏阅读器与 PDF 原文精确对齐的"版面框"叠加层。
-2. **结构感知混合检索与句子级可溯源问答（M3）**：结构感知切块 + 上下文标题、Qdrant 混合检索（Dense + 中文 jieba BM25 Sparse + RRF + Rerank + 强制 `user_id` 租户隔离）、PyMuPDF 句子级精确高亮定位（350ms 荧光笔动效）、批量引用核验（`supported/partial/unsupported` + 严格模式）与三种拒答触发。
-3. **LangGraph Agentic 研究引擎与工作流（M4）**：自适应路由（Fast RAG vs Agentic Loop）、6 个只读受控学术工具（含 AST 白名单安全数学计算器 `python_calc` 与表格数值工具 `table_query`）、自反思与预算护栏；单篇速读卡、多篇对比表（MD/CSV/Excel 导出）、综述草稿（提纲确认 + GB/T 7714-2015 / APA 7 + Word `.docx` 导出 + 合规提示）、研究笔记与 arXiv/DOI 导入。
-4. **五层评测体系与管理后台（M5）**：CLI 评测运行器（`smoke20 --gate` 回归门禁 + 消融实验矩阵 + 95% Bootstrap CI + 配对检验 + Cohen's κ）、网页评测台（`/admin/evals`）与管理员模型配置/邀请码后台（`/settings`）。
+<p align="center">
+  <img src="docs/assets/workspace-preview.svg" alt="PaperLens 三栏学术阅读器与可溯源问答" width="100%" />
+</p>
 
-## 快速启动（本地开发态，无需 Docker）
+## 核心能力
 
-### macOS / Linux
+- **复杂 PDF 解析与三栏阅读器**：支持 MinerU / PyMuPDF 双后端解析正文、表格、配图、公式与参考文献；提供版面框叠加、速读卡与双向笔记联动。
+- **结构感知混合检索与句子级溯源**：Qdrant 稠密检索 + 中文 jieba BM25 + RRF + 重排，支持 `[n]` 角标引用核验、图表缩略条与 350ms 荧光笔原文定位。
+- **LangGraph 多步研究与多模型切换**：自适应在 Fast RAG 与 6 工具 Agentic 模式间路由；基于 LiteLLM 统一接入主流大模型，支持按次切换模型与思考深度。
+- **精读方法论与学术工作流**：支持 `@` 快捷注入精读模板、会话长期记忆、多篇对比表（MD/CSV/Excel）与综述草稿（`.docx` + GB/T 7714 / APA 7）。
+- **RAGAS 评测与全链路 Trace 监控**：内置公开 `arxiv_bench30` 基准、官方 `ragas` 指标与毫秒级耗时瀑布监控台（`/admin/evals`）。
+
+## 实测效果
+
+在公开基准 **`arxiv_bench30`**（*Attention* / *RAG* / *LoRA*，30 题六分类）上，经参考文献分块、多片段路由拆解与中英学术同义词优化后，**Recall@8 由 78.2% 提升至 91.0%（+12.8 pp）**，多片段综合题提升 **+44.4 pp**：
+
+<p align="center">
+  <img src="docs/assets/arxiv-bench30-chart.svg" alt="arxiv_bench30 离线评测对比" width="100%" />
+</p>
+
+## 快速开始
+
+前置环境：**Python 3.11 / 3.12 (`uv`)**、**Node.js 20+**。本地默认使用 SQLite + Qdrant 嵌入模式，**无需 Docker** 即可一键启动：
+
 ```bash
+git clone https://github.com/<your-username>/paper-reading-assistant.git
+cd paper-reading-assistant
+cp .env.example .env
+
+# macOS / Linux（Windows 可双击 scripts\start.bat 或运行 .\scripts\start.ps1）
 bash scripts/start.sh
 ```
 
-### Windows 10 / 11
-双击 `scripts\start.bat`，或在 PowerShell 中运行：
-```powershell
-.\scripts\start.ps1
-```
+启动后访问 **http://localhost:5173**（首个注册账号自动成为管理员）。未填 `LLM_API_KEY` 也可在离线演示模式下完整体验；启动后可在 **设置（`/settings`）** 在线添加多家大模型供应商。
 
-启动后访问：**http://localhost:5173**（首个注册用户自动成为管理员；不填写 `LLM_API_KEY` 也可在离线演示模式下完整体验上传、解析、检索、带引用问答与工作流）。
+> 生产环境 Docker Compose 部署见 [deploy/README.md](deploy/README.md)。
 
-## 生产部署（Docker Compose）
-详见 [deploy/README.md](deploy/README.md)。
+## 文档
 
-## 常用测试与评测命令
+- [系统架构与技术选型](docs/architecture.md) — 分层架构图、模块边界、LiteLLM 调度与轻量队列设计
+- [解析、检索与 Agent 引擎](docs/rag-and-agent.md) — PDF 后处理、混合检索优化、6 个只读学术工具与引用核验
+- [评测体系与全链路监控](docs/evaluation-and-observability.md) — `arxiv_bench30` 详细指标、官方 RAGAS 与 Trace 排查
+- [开发、测试与部署指南](docs/development-and-deployment.md) — 环境变量、测试评测命令、Docker 部署与排障
+- [AI 研发规范（AGENTS.md）](AGENTS.md) — SDD 规范、工程红线与双分支 Git 约定
 
-```bash
-# 后端测试（含 5 条架构依赖门禁、安全硬化、集成与单元测试）
-cd backend && uv run pytest -v
+## 开发分支与许可
 
-# 运行 smoke20 回归评测门禁
-cd backend && uv run python -m app.evals.run --dataset smoke20 --config evals/configs/default.yaml --gate
-
-# 运行消融实验矩阵
-cd backend && uv run python -m app.evals.ablation --spec evals/configs/ablation_matrix.yaml
-
-# 前端 lint、类型检查、单测与构建
-cd frontend && npm run lint && npm run typecheck && npm run test && npm run build
-```
-
-## 许可说明
-本项目集成了 MinerU 与 PyMuPDF（AGPL-3.0 兼容许可），测试夹具 PDF 均采用 CC0 1.0 原创生成（见 `backend/tests/fixtures/pdfs/LICENSES.md`）。
-
-## 规格与留痕文档
-- 顶层研发宪法：[AGENTS.md](AGENTS.md)
-- 全部规格文档：`specs/01` ～ `specs/12`
-- 架构决策记录：`docs/decisions/ADR-0001` ～ `ADR-0006`
-- 里程碑研发日志：`docs/devlog/2026-12-13-m0` ～ `m6`
+- **分支约定**：日常开发统一在 `develop` 分支进行，`main` 分支仅保留稳定发布版本。
+- **隐私与许可**：用户上传的论文、本地数据库与密钥均默认 `.gitignore` 留在本地；本项目集成 MinerU 与 PyMuPDF（AGPL-3.0 兼容许可），测试夹具 PDF 为 CC0 1.0 原创生成。

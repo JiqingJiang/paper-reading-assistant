@@ -17,6 +17,7 @@ from app.answering.context_manager import (
     needs_query_rewrite,
     prepare_session_context,
     rewrite_followup_query,
+    update_session_memory_from_messages,
 )
 from app.answering.postprocess import parse_answer_sentences
 from app.answering.verifier import CitationVerifier, apply_strict_mode
@@ -25,8 +26,10 @@ from app.db.base import new_uuid7
 from app.db.models import (
     ChatMessageORM,
     ChatSessionORM,
+    CollectionORM,
     CollectionPaperORM,
     FeedbackORM,
+    NoteORM,
     PaperORM,
     QaTraceORM,
     UsageDailyORM,
@@ -115,6 +118,28 @@ class ChatService:
             sess.settings = dict(req.settings)
         self.db.commit()
         self.db.refresh(sess)
+        return ChatSessionPublic.model_validate(sess)
+
+    def refresh_session_memory(self, user_id: str, session_id: str) -> ChatSessionPublic:
+        """Auto-extract/refresh rolling summary and persistent pinned notes from session messages."""
+        sess = self._get_owned_session(user_id, session_id)
+        all_rows = list(
+            self.db.scalars(
+                select(ChatMessageORM)
+                .where(ChatMessageORM.session_id == sess.id)
+                .order_by(ChatMessageORM.created_at.asc())
+            ).all()
+        )
+        if not self._has_custom_llm:
+            active_llm, _, _ = LLMProviderService(self.db, self.settings).resolve_runtime_llm(
+                user_id
+            )
+        else:
+            active_llm = self.llm
+        mutated = update_session_memory_from_messages(sess, all_rows, active_llm, force=True)
+        if mutated:
+            self.db.commit()
+            self.db.refresh(sess)
         return ChatSessionPublic.model_validate(sess)
 
     def delete_session(self, user_id: str, session_id: str) -> None:
@@ -311,6 +336,22 @@ class ChatService:
         )
         if summary_mutated:
             self.db.commit()
+
+        if sess.scope_type == "notes":
+            yield from self._stream_notes_discussion(
+                user_id=user_id,
+                sess=sess,
+                req=req,
+                user_msg=user_msg,
+                prior_rows=prior_rows,
+                active_llm=active_llm,
+                active_model=active_model,
+                active_provider_name=active_provider_name,
+                rolling_summary=rolling_summary,
+                history=history,
+                t_start=t_start,
+            )
+            return
 
         # Unified upfront coreference resolution covering both fast_rag and agentic modes
         t_rewrite = time.perf_counter()
@@ -677,6 +718,18 @@ class ChatService:
         self.db.commit()
         self._record_usage(user_id, prompt_tokens, completion_tokens)
 
+        # Auto-extract and persist session memory (summary + key constraints/conclusions) after each turn
+        memory_updated = False
+        try:
+            all_turn_rows = [*prior_rows, user_msg, assistant_msg]
+            memory_updated = update_session_memory_from_messages(
+                sess, all_turn_rows, active_llm
+            )
+            if memory_updated:
+                self.db.commit()
+        except Exception:
+            memory_updated = False
+
         yield _sse_event(
             "done",
             {
@@ -685,8 +738,253 @@ class ChatService:
                 "model": active_model,
                 "provider": active_provider_name,
                 "thinking_depth": req.thinking_depth,
+                "memory_updated": memory_updated,
                 "usage": usage,
                 "timings_ms": full_timings,
+            },
+        )
+
+    def _build_notes_context(
+        self,
+        user_id: str,
+        note_ids: list[str],
+        draft_override: str | None = None,
+    ) -> tuple[str, list[str]]:
+        if note_ids:
+            rows = list(
+                self.db.scalars(
+                    select(NoteORM).where(
+                        NoteORM.user_id == user_id,
+                        NoteORM.id.in_(note_ids),
+                    )
+                ).all()
+            )
+            order_map = {nid: idx for idx, nid in enumerate(note_ids)}
+            rows.sort(key=lambda r: order_map.get(r.id, 999))
+        else:
+            rows = list(
+                self.db.scalars(
+                    select(NoteORM)
+                    .where(NoteORM.user_id == user_id)
+                    .order_by(NoteORM.updated_at.desc())
+                    .limit(8)
+                ).all()
+            )
+
+        paper_ids = {r.paper_id for r in rows if r.paper_id}
+        col_ids = {r.collection_id for r in rows if r.collection_id}
+        paper_titles: dict[str, str] = {}
+        if paper_ids:
+            for p in self.db.scalars(select(PaperORM).where(PaperORM.id.in_(paper_ids))).all():
+                paper_titles[p.id] = p.title or p.filename
+        col_names: dict[str, str] = {}
+        if col_ids:
+            for c in self.db.scalars(select(CollectionORM).where(CollectionORM.id.in_(col_ids))).all():
+                col_names[c.id] = c.name
+
+        blocks: list[str] = []
+        used_ids: list[str] = []
+        total_chars = 0
+        max_chars = 28000
+
+        for idx, note in enumerate(rows, start=1):
+            body = (
+                draft_override.strip()
+                if idx == 1 and draft_override and draft_override.strip()
+                else (note.content_md or "").strip()
+            )
+            if not body:
+                continue
+            first_line = next(
+                (ln.lstrip("# ").strip() for ln in body.splitlines() if ln.strip()),
+                f"笔记 {idx}",
+            )
+            meta_parts: list[str] = []
+            if note.paper_id and note.paper_id in paper_titles:
+                meta_parts.append(f"关联论文：{paper_titles[note.paper_id]}")
+            if note.collection_id and note.collection_id in col_names:
+                meta_parts.append(f"文献集：{col_names[note.collection_id]}")
+            if note.tags:
+                meta_parts.append(f"标签：{', '.join(str(t) for t in note.tags)}")
+            meta_line = f"（{' | '.join(meta_parts)}）" if meta_parts else ""
+
+            ref_cits = (note.source_ref or {}).get("citations")
+            cit_lines: list[str] = []
+            if isinstance(ref_cits, list):
+                for c in ref_cits[:8]:
+                    if isinstance(c, dict):
+                        cid = c.get("id", "")
+                        pshort = c.get("paper_short", "")
+                        pg = int(c.get("page_start", 0) or 0) + 1
+                        snip = str(c.get("snippet", ""))[:180]
+                        cit_lines.append(f"  - [{cid}] {pshort} p.{pg}: {snip}")
+
+            section = f"### [笔记 {idx}] {first_line[:60]}{meta_line}\n{body}"
+            if cit_lines:
+                section += "\n\n附：该笔记关联的原文摘录\n" + "\n".join(cit_lines)
+
+            if total_chars + len(section) > max_chars:
+                remain = max(0, max_chars - total_chars)
+                if remain > 300:
+                    blocks.append(section[:remain] + "\n…（内容过长已截断）")
+                    used_ids.append(note.id)
+                break
+            blocks.append(section)
+            used_ids.append(note.id)
+            total_chars += len(section)
+
+        if not blocks and draft_override and draft_override.strip():
+            blocks.append(f"### [当前草稿]\n{draft_override.strip()[:12000]}")
+
+        return "\n\n---\n\n".join(blocks), used_ids
+
+    def _stream_notes_discussion(
+        self,
+        *,
+        user_id: str,
+        sess: ChatSessionORM,
+        req: ChatMessageCreateRequest,
+        user_msg: ChatMessageORM,
+        prior_rows: list[ChatMessageORM],
+        active_llm: LLMClient,
+        active_model: str,
+        active_provider_name: str,
+        rolling_summary: str,
+        history: list[dict[str, str]],
+        t_start: float,
+    ) -> Iterator[str]:
+        yield _sse_event("status", {"stage": "generating"})
+        target_note_ids = req.note_ids if req.note_ids is not None else list(sess.scope_ids or [])
+        notes_context, used_note_ids = self._build_notes_context(
+            user_id, target_note_ids, draft_override=req.note_draft_override
+        )
+
+        sys_prompt = (
+            "你是 PaperLens 的科研笔记共创伙伴。你正在阅读用户的研究笔记，并与用户一起深入探讨、梳理脉络、启发新思路。\n"
+            "请遵循以下原则：\n"
+            "1. 紧密结合 <NOTES> 中的笔记内容展开讨论，引用笔记观点时用「笔记标题」或 [笔记 n] 指明出处，不编造笔记里没写的实验数据。\n"
+            "2. 积极发挥科研同行（peer collaborator）的作用：帮助用户发现逻辑漏洞、隐含假设、不同笔记间的关联与矛盾，并主动提出可落地的延伸问题、实验设计或写作改写建议。\n"
+            "3. 对超出笔记原文的延伸推演或建议，可用 `〔延伸思考〕` 或 `〔建议补充〕` 自然标出，方便用户区分已有记录与新启发。\n"
+            "4. 输出简洁、结构清晰、支持 Markdown 与 LaTeX 公式，方便用户一键追加回笔记。"
+        )
+        pinned_notes = [
+            str(x).strip()
+            for x in ((sess.settings or {}).get("pinned_notes") or [])
+            if str(x).strip()
+        ]
+        if pinned_notes:
+            sys_prompt += "\n\n【用户钉选的持久约束】\n" + "\n".join(
+                f"- {p}" for p in pinned_notes
+            )
+        if rolling_summary:
+            sys_prompt += f"\n\n【早期讨论摘要】\n{rolling_summary}"
+
+        if notes_context:
+            user_prompt = f"<NOTES>\n{notes_context}\n</NOTES>\n\n用户消息：{req.content}"
+        else:
+            user_prompt = (
+                "<NOTES>（当前尚未选中具体笔记内容）</NOTES>\n\n"
+                f"用户消息：{req.content}"
+            )
+
+        llm_messages = [{"role": "system", "content": sys_prompt}]
+        llm_messages.extend(history)
+        llm_messages.append({"role": "user", "content": user_prompt})
+
+        t_llm = time.perf_counter()
+        ttft_ms: int | None = None
+        tokens_buf: list[str] = []
+        thinking_buf: list[str] = []
+        if hasattr(active_llm, "stream_chat_events"):
+            for ev_kind, delta in active_llm.stream_chat_events(
+                llm_messages, model=active_model, thinking_depth=req.thinking_depth
+            ):
+                if ttft_ms is None:
+                    ttft_ms = int((time.perf_counter() - t_llm) * 1000)
+                if ev_kind == "thinking":
+                    thinking_buf.append(delta)
+                    yield _sse_event("thinking", {"text": delta})
+                else:
+                    tokens_buf.append(delta)
+                    yield _sse_event("token", {"text": delta})
+        else:
+            for delta in active_llm.stream_chat_completion(llm_messages, model=active_model):
+                if ttft_ms is None:
+                    ttft_ms = int((time.perf_counter() - t_llm) * 1000)
+                tokens_buf.append(delta)
+                yield _sse_event("token", {"text": delta})
+
+        llm_ms = int((time.perf_counter() - t_llm) * 1000)
+        raw_answer = "".join(tokens_buf).strip()
+        thinking_text = "".join(thinking_buf).strip()
+        if not raw_answer:
+            raw_answer = "模型本次未返回有效正文内容，请点击重试。"
+            yield _sse_event("token", {"text": raw_answer})
+
+        total_ms = int((time.perf_counter() - t_start) * 1000)
+        prompt_tokens = len(user_prompt) // 4
+        completion_tokens = len(raw_answer) // 3
+        usage: dict[str, object] = {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "model": active_model,
+            "provider": active_provider_name,
+            "thinking_depth": req.thinking_depth,
+        }
+        assistant_msg = ChatMessageORM(
+            id=new_uuid7(),
+            session_id=sess.id,
+            role="assistant",
+            content=raw_answer,
+            agent_steps=[],
+            sentences=[],
+            citations=[],
+            verdicts=[],
+            status="complete",
+            usage=usage,
+        )
+        trace = QaTraceORM(
+            id=new_uuid7(),
+            message_id=assistant_msg.id,
+            payload={
+                "query": req.content,
+                "route": "notes_discussion",
+                "note_ids": used_note_ids,
+                "provider": active_provider_name,
+                "thinking_depth": req.thinking_depth,
+                "thinking_text": thinking_text[:2000],
+                "usage": usage,
+                "timings_ms": {"ttft_ms": ttft_ms or 0, "llm_ms": llm_ms, "total_ms": total_ms},
+            },
+            prompt_version="notes_discussion.v1",
+            model=active_model,
+            latency_ms=total_ms,
+        )
+        self.db.add(assistant_msg)
+        self.db.add(trace)
+        self.db.commit()
+        self._record_usage(user_id, prompt_tokens, completion_tokens)
+
+        memory_updated = False
+        try:
+            all_turn_rows = [*prior_rows, user_msg, assistant_msg]
+            memory_updated = update_session_memory_from_messages(sess, all_turn_rows, active_llm)
+            if memory_updated:
+                self.db.commit()
+        except Exception:
+            memory_updated = False
+
+        yield _sse_event(
+            "done",
+            {
+                "message_id": assistant_msg.id,
+                "trace_id": trace.id,
+                "model": active_model,
+                "provider": active_provider_name,
+                "thinking_depth": req.thinking_depth,
+                "memory_updated": memory_updated,
+                "usage": usage,
+                "timings_ms": {"ttft_ms": ttft_ms or 0, "llm_ms": llm_ms, "total_ms": total_ms},
             },
         )
 

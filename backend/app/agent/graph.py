@@ -20,7 +20,7 @@ from app.domain.chunk import RetrievedChunk
 from app.retrieval.pipeline import RetrievalPipeline
 
 _AGENTIC_TRIGGER_RE = re.compile(
-    r"(对比|比较|差异|不同|差值|提升|百分比|最高|最低|计算|平均|总计|详细|结合.*表|综合|compare|versus|vs\.?|difference|improve|percentage|calculate|table|multi-hop)",
+    r"(对比|比较|差异|不同|差值|提升|百分比|最高|最低|计算|平均|总计|详细|结合|综合|参考文献|消融|分别|compare|versus|vs\.?|difference|improve|percentage|calculate|table|multi-hop|ablation|reference)",
     re.IGNORECASE,
 )
 _CALC_EXPR_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:和|与|vs\.?|比|减|-)\s*(\d+(?:\.\d+)?)")
@@ -59,18 +59,36 @@ def decide_research_mode(
         return AgentPlan(
             mode="agentic",
             sub_questions=sub_qs,
-            reason="检测到多篇对比、表格数值或复杂推理意图",
+            reason="检测到多篇对比、表格数值或多片段综合推理意图",
         )
     return AgentPlan(mode="fast_rag", sub_questions=[question], reason="单篇常规事实问答")
 
 
 def _decompose_sub_questions(question: str) -> list[str]:
-    parts = [
-        p.strip() for p in re.split(r"[；;？?]\s*|以及|并且| and ", question) if len(p.strip()) >= 4
+    # Split multi-clause synthesis questions into focused sub-queries while keeping original intent
+    raw_parts = [
+        p.strip()
+        for p in re.split(r"[；;？?，,]\s*|以及|并且|并在|且| and ", question)
+        if len(p.strip()) >= 5
     ]
-    if len(parts) <= 1:
+    sub_qs: list[str] = []
+    # Always keep the full question first for global context, then add focused facet queries
+    if len(raw_parts) <= 1:
         return [question]
-    return parts[:3]
+    sub_qs.append(question)
+    for part in raw_parts:
+        # Skip pure framing prefixes like "结合论文的架构设计" unless informative
+        if part not in sub_qs and len(part) >= 6:
+            sub_qs.append(part)
+        if len(sub_qs) >= 4:
+            break
+    if re.search(r"(参考文献|reference|cited)", question, re.I) and len(sub_qs) < 4:
+        # Add a reference-targeted sub-query retaining Latin technical tokens
+        latin_terms = " ".join(re.findall(r"[A-Za-z][A-Za-z0-9\-_]{1,}", question)[:6])
+        ref_q = f"References {latin_terms}".strip()
+        if ref_q not in sub_qs:
+            sub_qs.append(ref_q)
+    return sub_qs[:4]
 
 
 class AgentRunner:

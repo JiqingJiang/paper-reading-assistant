@@ -1,7 +1,7 @@
 # Evaluation Report: api-smoke
 
 - **Dataset**: `smoke20` (20 items)
-- **Git Commit**: `bc579bb`
+- **Git Commit**: `d4837be`
 - **Config Hash**: `6f27ef29d3`
 
 | Metric | Value | 95% Bootstrap CI |

@@ -150,23 +150,68 @@ def test_litellm_kwargs_routing_and_thinking_depth() -> None:
     assert kw_claude["max_tokens"] >= 8192
     assert kw_claude["drop_params"] is True
 
-    # 2. Native Google Gemini with medium thinking depth & off
-    gemini = LLMClient(
+    # 2. Native Google Gemini Flash supports disabling thinking; Pro is mandatory-thinking
+    gemini_flash = LLMClient(
+        settings,
+        provider_type="gemini",
+        base_url="https://generativelanguage.googleapis.com",
+        api_key="AIza-test",
+        model="gemini-2.5-flash",
+    )
+    kw_gem_med = gemini_flash.build_litellm_kwargs(
+        [{"role": "user", "content": "hi"}], thinking_depth="medium"
+    )
+    assert kw_gem_med["model"] == "gemini/gemini-2.5-flash"
+    assert kw_gem_med["reasoning_effort"] == "medium"
+    kw_gem_off = gemini_flash.build_litellm_kwargs(
+        [{"role": "user", "content": "hi"}], thinking_depth="off"
+    )
+    assert kw_gem_off["reasoning_effort"] == "disable"
+
+    # 2b. Mandatory-thinking models (Gemini 2.5 Pro, DeepSeek-Reasoner, GLM-Z1) never send disable flags
+    # and automatically get generous max_tokens floors so thinking does not truncate the final answer.
+    gemini_pro = LLMClient(
         settings,
         provider_type="gemini",
         base_url="https://generativelanguage.googleapis.com",
         api_key="AIza-test",
         model="gemini-2.5-pro",
     )
-    kw_gem_med = gemini.build_litellm_kwargs(
-        [{"role": "user", "content": "hi"}], thinking_depth="medium"
+    kw_gpro = gemini_pro.build_litellm_kwargs(
+        [{"role": "user", "content": "hi"}], thinking_depth="off", stream=True
     )
-    assert kw_gem_med["model"] == "gemini/gemini-2.5-pro"
-    assert kw_gem_med["reasoning_effort"] == "medium"
-    kw_gem_off = gemini.build_litellm_kwargs(
-        [{"role": "user", "content": "hi"}], thinking_depth="off"
+    assert kw_gpro["reasoning_effort"] == "low"
+    assert kw_gpro["max_tokens"] >= 12288
+
+    ds_r1 = LLMClient(
+        settings,
+        provider_type="deepseek",
+        base_url="https://api.deepseek.com/v1",
+        api_key="sk-ds",
+        model="deepseek-reasoner",
     )
-    assert kw_gem_off["reasoning_effort"] == "disable"
+    kw_r1_stream = ds_r1.build_litellm_kwargs(
+        [{"role": "user", "content": "hi"}], thinking_depth="off", max_tokens=1024, stream=True
+    )
+    assert kw_r1_stream["max_tokens"] >= 12288
+    assert "reasoning_effort" not in kw_r1_stream
+    kw_r1_sync = ds_r1.build_litellm_kwargs(
+        [{"role": "user", "content": "hi"}], thinking_depth="off", max_tokens=180, stream=False
+    )
+    assert kw_r1_sync["max_tokens"] >= 4096
+
+    zhipu_z1 = LLMClient(
+        settings,
+        provider_type="zhipu",
+        base_url="https://open.bigmodel.cn/api/paas/v4",
+        api_key="zhipu-key",
+        model="glm-z1-flash",
+    )
+    kw_z1 = zhipu_z1.build_litellm_kwargs(
+        [{"role": "user", "content": "hi"}], thinking_depth="off", stream=True
+    )
+    assert kw_z1.get("extra_body") == {"thinking": {"type": "enabled"}}
+    assert kw_z1["max_tokens"] >= 12288
 
     # 3. Zhipu GLM toggles extra_body.thinking cleanly
     zhipu = LLMClient(
@@ -188,4 +233,51 @@ def test_litellm_kwargs_routing_and_thinking_depth() -> None:
     )
     assert kw_z_high["extra_body"] == {"thinking": {"type": "enabled"}}
     assert kw_z_high["reasoning_effort"] == "high"
+
+
+def test_auto_session_memory_extraction_and_dismissed_pins() -> None:
+    from app.adapters.llm.client import LLMClient
+    from app.answering.context_manager import update_session_memory_from_messages
+    from app.db.models import ChatMessageORM, ChatSessionORM
+
+    settings = Settings(llm_api_key="")
+    llm = LLMClient(settings, api_key="")
+    sess = ChatSessionORM(
+        id="sess-mem-1",
+        user_id="user-1",
+        title="测试会话",
+        scope_type="paper",
+        scope_ids=["p1"],
+        settings={},
+    )
+    msgs = [
+        ChatMessageORM(
+            id="m1",
+            session_id="sess-mem-1",
+            role="user",
+            content="请重点对比 LoRA 和全量微调的显存占用",
+            status="complete",
+        ),
+        ChatMessageORM(
+            id="m2",
+            session_id="sess-mem-1",
+            role="assistant",
+            content="LoRA 通过低秩矩阵分解将可训练参数减少约 10000 倍 [1]。",
+            status="complete",
+        ),
+    ]
+    mutated = update_session_memory_from_messages(sess, msgs, llm)
+    assert mutated is True
+    assert sess.settings["rolling_summary"]
+    assert len(sess.settings["pinned_notes"]) >= 1
+
+    # Dismissing an auto-generated pin prevents re-adding it on refresh
+    first_pin = sess.settings["pinned_notes"][0]
+    sess.settings = {
+        **sess.settings,
+        "pinned_notes": [],
+        "dismissed_pins": [first_pin],
+    }
+    update_session_memory_from_messages(sess, msgs, llm, force=True)
+    assert first_pin not in sess.settings["pinned_notes"]
 

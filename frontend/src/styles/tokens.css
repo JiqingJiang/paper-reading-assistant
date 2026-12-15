@@ -1,24 +1,28 @@
-/* PaperLens Design Tokens — specs/08-frontend-ux.md §1.1 */
+/* PaperLens Design Tokens — Modern Bright SaaS (Stripe / Linear Inspired) */
 :root {
-  --paper: #f6f7f4;
+  --paper: #f8fafc;
   --sheet: #ffffff;
-  --ink: #1d2125;
-  --ink-2: #5a6370;
-  --rule: #daddd8;
-  --accent: #24584a;
-  --accent-hover: #1c463b;
-  --accent-soft: #e9f1ee;
-  --highlight: #ffe27a;
-  --partial: #b7791f;
-  --partial-soft: #fdf6e7;
-  --unsupported: #b42318;
-  --unsupported-soft: #fef3f2;
-  --focus: #2f6feb;
+  --ink: #0f172a;
+  --ink-2: #64748b;
+  --rule: #e2e8f0;
 
-  --radius-control: 6px;
-  --radius-panel: 8px;
-  --radius-page: 2px;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef2ff;
+  --accent-soft-hover: #e0e7ff;
+  --accent-secondary: #7c3aed;
 
-  --font-ui: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --highlight: #fef08a;
+  --partial: #d97706;
+  --partial-soft: #fffbeb;
+  --unsupported: #dc2626;
+  --unsupported-soft: #fef2f2;
+  --focus: #4f46e5;
+
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --radius-page: 4px;
+
+  --font-ui: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-reading: "Source Serif 4", "Noto Serif SC", "Songti SC", serif;
 }

@@ -1,6 +1,6 @@
 # 09 · 评测体系（Evaluation）
 
-> 状态：v0.1 · 评测不是最后补的附件，而是**开发的方向盘**：任何改动解析、切块、检索、提示词、模型的提交，都要用评测数据说明"变好了还是变差了"。这也是求职面试和科研论文里最有说服力的部分。
+> 状态：v0.2 · 已同步官方 `ragas` 库集成、开源 3 篇 arXiv 论文 30 题六分类基准（`arxiv_bench30`）、优化前后实测对照与全链路 Trace 监控回流。
 
 ## 1. 原则
 
@@ -25,8 +25,10 @@
 | `cross_paper30` | 自建：5 个课题（每个 4–6 篇），每个 6 道跨篇比较题 | 30 问 | 跨篇问答与论文配额 |
 | `verify_pairs300` | 从系统真实输出抽取 200 个"句子-引用"对人工标注支持度 + 100 个人工构造的负例（替换引用、篡改数字） | 300 对 | 引用核验器本身的准确率 |
 | `compare_gold120` | 自建：5 组 × 4 篇 × 6 维度的标准对比表 | 120 格 | 对比表单元格准确率 |
-| `multihop_qa60` | 自建：基于 fixtures 与开放论文构造 60 道多跳/跨章节/表格计算/图文结合题，附标准答案、证据列表与预期工具序列 | 60 问 | Agentic RAG vs 单轮 RAG 消融、工具选择准确率与步数效率 |
-| `smoke20` | 从上述集合各抽若干，覆盖主要题型 | 20 问 + 3 份 PDF | CI/本地快速回归（≤ 5 分钟） |
+| `arxiv_bench30`（**已落地核心公开基准**） | 精选 3 篇经典开源 arXiv 论文（Attention `1706.03762` / RAG `2005.11401` / LoRA `2106.09685`，PDF 放于数据集本地 `pdfs/` 且 gitignore），覆盖 6 类题型：事实 7 / 表格数值 6 / 图表视觉 4 / 多轮指代 3 / 多片段综合 6 / 不可回答 4 | 30 问 + 3 份公开 PDF | 离线检索与端到端 RAGAS 评测、简历/面试实测口径 |
+| `multihop_qa60` | 扩展规划：多跳/跨章节/表格计算/图文结合题 | 60 问 | Agentic RAG vs 单轮 RAG 消融、工具选择准确率与步数效率 |
+| `smoke20` | 合成快速回归集，覆盖主要题型 | 20 问 + 3 份 PDF | CI/本地快速回归（≤ 5 分钟） |
+| `badcases` | 从监控台一键沉淀的线上低分/异常 Trace 样本（`evals/datasets/badcases/items.jsonl`） | 动态增长 | 坏例回归闭环 |
 
 ### 2.1 自建数据的标注规范（写进 `evals/ANNOTATION_GUIDE.md`）
 - 证据以"页码 + 原文连续片段"标注，片段需能在 PDF 中原样搜到。
@@ -135,12 +137,26 @@ uv run python -m app.evals.run --dataset smoke20 --config evals/configs/default.
 
 **提交规则**：修改 `prompts/`、`retrieval/`、`indexing/`、`answering/`、`parsing/` 的提交，提交说明中必须附 smoke20 对比结果（或说明为何不适用）；里程碑结束时必须跑全量评测并入库报告。
 
-## 7. 评测台页面（FR-30，P1）
+## 7. 评测与链路监控台（FR-30，双 Tab）
 
-- 运行列表：名称、数据集、关键指标、git commit、时间、费用。
-- 对比视图：选 2–4 次运行，指标并排，差异着色（变好绿 / 变差红，附置信区间）。
-- 逐题明细：问题、标准答案与证据、系统回答（带引用交互）、检索命中情况、裁判分数与理由；可按"答错 / 检索未命中 / 引用不支持"筛选。
-- 一键把某题加入"待审查"清单。
+- **Tab 1：离线评测与 RAGAS**：
+  - 运行列表与触发面板（支持切换 `use_llm` 与官方 `ragas` 四项评分：`Faithfulness`、`ResponseRelevancy`、`LLMContextPrecisionWithReference`、`LLMContextRecall`）；
+  - 分题型卡片（`factual` / `table_numeric` / `figure_visual` / `coreference` / `multi_fragment`）与逐题钻取明细（标准证据、命中状态、RAGAS 四项得分）。
+- **Tab 2：链路监控与 Trace**：
+  - 顶部 KPI 汇总（总请求、P50/P95 延迟、拒答率、平均召回分）；
+  - 单条 Trace 瀑布耗时条（`rewrite/query/embed/search/rerank/agent/ttft/llm/verify`）、Agent 决策步骤、四路召回得分（Dense/BM25/RRF/Rerank）、Prompt/Thinking/Answer 快照；
+  - 支持**一键转坏例**（`POST /admin/traces/{message_id}/promote-to-eval`）沉淀到 `evals/datasets/badcases/items.jsonl`。
+
+### 7.1 已验证实测基线记录（`arxiv_bench30`，2026-12-13）
+
+| 指标 / 题型 | 优化前 Baseline | 优化后 Optimized（参考文献入库 + 多片段拆解 + 学术同义词） | 变化 |
+|---|---|---|---|
+| Recall@8 | 78.21% | **91.03%** | +12.82 pp |
+| All-Evidence Recall@8 | 61.54% | **76.92%** | +15.38 pp |
+| MRR / nDCG@8 | 44.52% / 53.36% | **56.25% / 65.62%** | +11.73 / +12.26 pp |
+| `multi_fragment`（6 题） | 44.45%（全证据 16.67%） | **88.89%（全证据 66.67%）** | +44.44 pp |
+| `coreference`（3 题） | 66.67%（全证据 33.33%） | **77.78%（全证据 66.67%）** | +11.11 pp |
+| `table_numeric` / `figure_visual` | 100.00% / 91.67% | **100.00% / 91.67%** | 保持稳定 |
 
 ## 8. 初始阈值（M5 首次基线后可通过 ADR 调整）
 

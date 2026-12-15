@@ -99,13 +99,14 @@ def test_structure_chunking_rules_and_fixed_baseline() -> None:
     all_text = " ".join(c.text for c in chunks)
     assert "Running Header" not in all_text
     assert "1 Intro .... 1" not in all_text
-    assert "[1] Ref item" not in all_text
+    assert "[1] Ref item" in all_text
 
-    # No chunk mixes "1 Intro" and "2 Method"
+    # No chunk mixes "1 Intro", "2 Method", and "References"
     text_chunks = [c for c in chunks if c.kind == "text"]
-    assert len(text_chunks) == 2
+    assert len(text_chunks) == 3
     assert text_chunks[0].section_path == ["1 Intro"]
     assert text_chunks[1].section_path == ["2 Method"]
+    assert text_chunks[2].section_path == ["References"]
     assert text_chunks[1].embed_text.startswith("Adaptive Retrieval Paper | 2 Method\n")
 
     # Fixed strategy works as ablation baseline

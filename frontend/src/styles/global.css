@@ -13,11 +13,32 @@
     font-size: 14px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
   *:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
+  }
+
+  /* Subtle modern scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.35);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(100, 116, 139, 0.55);
   }
 }
 
@@ -34,8 +55,8 @@
 }
 
 .citation-highlight-mark {
-  background-color: rgba(255, 214, 79, 0.48);
-  outline: 1.5px solid rgba(183, 121, 31, 0.75);
+  background-color: rgba(254, 240, 138, 0.62);
+  outline: 1.5px solid rgba(217, 119, 6, 0.72);
   mix-blend-mode: multiply;
   animation: highlighter-sweep 350ms ease-out forwards;
 }
@@ -51,4 +72,22 @@
   font-size: 16px;
   line-height: 1.75;
   max-width: 72ch;
+}
+
+/* Subtle Stripe/Linear SaaS ambient grid & glow utilities */
+.saas-mesh-bg {
+  background-color: #f8fafc;
+  background-image:
+    radial-gradient(at 14% 12%, rgba(79, 70, 229, 0.09) 0px, transparent 48%),
+    radial-gradient(at 88% 18%, rgba(124, 58, 237, 0.07) 0px, transparent 44%),
+    radial-gradient(at 52% 94%, rgba(59, 130, 246, 0.06) 0px, transparent 50%);
+}
+
+.saas-dot-pattern {
+  background-image: radial-gradient(rgba(148, 163, 184, 0.24) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.saas-brand-gradient {
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
 }

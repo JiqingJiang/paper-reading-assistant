@@ -132,7 +132,7 @@ export function MethodologyModal({ methodologies, defaultScope, onRun, onClose }
             <button
               type="button"
               onClick={startCreate}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-[6px] border border-dashed border-accent/50 bg-[#e9f1ee]/60 text-accent text-xs font-medium hover:bg-[#e9f1ee]"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-[6px] border border-dashed border-accent/50 bg-accent-soft/60 text-accent text-xs font-medium hover:bg-accent-soft"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>新建自定义方法论</span>
@@ -151,7 +151,7 @@ export function MethodologyModal({ methodologies, defaultScope, onRun, onClose }
                     }}
                     className={`w-full text-left px-2.5 py-2 rounded-[6px] border text-xs transition-colors ${
                       active
-                        ? "border-accent/40 bg-[#e9f1ee] text-accent font-medium"
+                        ? "border-accent/40 bg-accent-soft text-accent font-medium"
                         : "border-transparent hover:bg-sheet text-ink"
                     }`}
                   >
@@ -318,7 +318,7 @@ export function MethodologyModal({ methodologies, defaultScope, onRun, onClose }
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="text-base font-semibold text-ink">{selected.name}</h3>
-                      <span className="px-2 py-0.5 rounded-[4px] text-[11px] bg-[#e9f1ee] text-accent">
+                      <span className="px-2 py-0.5 rounded-[4px] text-[11px] bg-accent-soft text-accent">
                         {selected.is_builtin ? "内置科研框架" : "自定义"}
                       </span>
                     </div>
@@ -385,7 +385,7 @@ export function MethodologyModal({ methodologies, defaultScope, onRun, onClose }
                         onRun(selected, q);
                         onClose();
                       }}
-                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-[6px] bg-accent hover:bg-[#1c463b] text-white text-xs font-medium shrink-0"
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-[6px] bg-accent hover:bg-accent-hover text-white text-xs font-medium shrink-0"
                     >
                       <Play className="w-3.5 h-3.5" />
                       <span>填入输入框</span>

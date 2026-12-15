@@ -1,25 +1,45 @@
-# Environment & secrets
+# Environment & secrets (never commit credentials or private keys)
 .env
-.env.local
+.env.*
+!.env.example
 *.pem
 *.key
+*.crt
+*.p12
+.secrets
+secrets/
 
-# Runtime data & models (never commit user PDFs or weights)
+# Private runtime data, uploaded papers, local DBs & vector indexes
 data/
+backend/data/
+uploads/
+backups/
 models/
+qdrant_storage/
 *.db
 *.db-wal
 *.db-shm
+*.sqlite
+*.sqlite3
+
+# Eval private / third-party downloaded PDFs, caches & user badcases
+evals/datasets/*/pdfs/
+evals/datasets/badcases/
+evals/datasets/private*/
+evals/cache/
 
 # Python
 __pycache__/
 *.py[cod]
+*$py.class
 .venv/
+venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 htmlcov/
 .coverage
+*.egg-info/
 
 # Frontend
 frontend/node_modules/
@@ -28,12 +48,17 @@ frontend/.vite/
 playwright-report/
 test-results/
 
-# Eval third-party downloads (keep datasets/*.jsonl metadata & reports/)
-evals/datasets/*/pdfs/
-evals/cache/
+# Logs & temporary files
+*.log
+logs/
+tmp/
+*.tmp
+*.bak
 
 # OS & Editors
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
+*.swp
+*.swo

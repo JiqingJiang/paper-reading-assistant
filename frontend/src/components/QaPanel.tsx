@@ -426,6 +426,17 @@ export function QaPanel({
                 };
               }
               if (event === "done") {
+                if (data.memory_updated) {
+                  api
+                    .listChatSessions()
+                    .then((all) => {
+                      const matched = all.filter(
+                        (s) => s.scope_type === "paper" && (s.scope_ids ?? []).includes(paperId)
+                      );
+                      setSessions(matched);
+                    })
+                    .catch(() => {});
+                }
                 return {
                   ...m,
                   id: String(data.message_id ?? m.id),
@@ -525,7 +536,7 @@ export function QaPanel({
             title="勾选多条问答记录添加到本篇笔记"
             className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-[5px] border text-[11px] disabled:opacity-40 shrink-0 ${
               selectingForNote
-                ? "border-accent bg-[#e9f1ee] text-accent font-medium"
+                ? "border-accent bg-accent-soft text-accent font-medium"
                 : "border-rule bg-sheet text-ink-2 hover:text-accent"
             }`}
           >
@@ -611,7 +622,7 @@ export function QaPanel({
                     aria-label="选择此条提问"
                   />
                 )}
-                <div className="max-w-[85%] text-xs font-medium text-ink bg-[#e9f1ee] px-3 py-2 rounded-[10px] rounded-tr-[3px] border border-accent/25 whitespace-pre-wrap break-words">
+                <div className="max-w-[86%] text-xs leading-relaxed text-white bg-accent px-3.5 py-2.5 rounded-2xl rounded-tr-sm shadow-sm whitespace-pre-wrap break-words">
                   {msg.content}
                 </div>
               </div>
@@ -629,15 +640,18 @@ export function QaPanel({
               <div className="space-y-2 max-w-[95%] flex-1 min-w-0">
                 {/* Collapsible Agentic research timeline (FR-18) */}
                 {msg.agentSteps && msg.agentSteps.length > 0 && (
-                  <div className="border border-rule rounded-[6px] bg-paper/50 text-xs">
+                  <div className="border border-rule rounded-lg bg-[#f8fafc] text-xs">
                     <button
                       type="button"
                       onClick={() =>
                         setOpenTimeline((prev) => ({ ...prev, [msg.id]: !prev[msg.id] }))
                       }
-                      className="w-full px-2.5 py-1.5 flex items-center justify-between text-ink-2 hover:text-ink"
+                      className="w-full px-2.5 py-1.5 flex items-center justify-between text-slate-700 hover:text-ink"
                     >
-                      <span>已执行 {msg.agentSteps.length} 步深度研究</span>
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                        <span>已执行 {msg.agentSteps.length} 步深度研究</span>
+                      </span>
                       {openTimeline[msg.id] ? (
                         <ChevronDown className="w-3.5 h-3.5" />
                       ) : (
@@ -733,7 +747,7 @@ export function QaPanel({
                                 key={c.id}
                                 type="button"
                                 onClick={() => onLocateCitation(c)}
-                                className="w-full text-left p-2 rounded-[6px] bg-paper hover:bg-[#e9f1ee]/60 border border-rule text-xs"
+                                className="w-full text-left p-2 rounded-[6px] bg-paper hover:bg-accent-soft/60 border border-rule text-xs"
                               >
                                 <div className="font-medium text-ink">
                                   [{c.id}] {c.paper_short} · 第 {(c.page_start ?? 0) + 1} 页
@@ -805,7 +819,7 @@ export function QaPanel({
       </div>
 
       {noteNotice && (
-        <div className="px-3 py-1.5 border-t border-accent/25 bg-[#e9f1ee]/80 flex items-center justify-between text-[11px] text-accent shrink-0">
+        <div className="px-3 py-1.5 border-t border-accent/25 bg-accent-soft/80 flex items-center justify-between text-[11px] text-accent shrink-0">
           <span>{noteNotice}</span>
           <div className="flex items-center gap-2">
             {onOpenNotes && (
@@ -859,7 +873,7 @@ export function QaPanel({
               type="button"
               disabled={selectedMsgIds.length === 0 || savingBatch}
               onClick={handleSaveSelectedToNote}
-              className="px-2.5 py-1 rounded-[5px] bg-accent hover:bg-[#1c463b] text-white text-xs font-medium disabled:opacity-40 shrink-0"
+              className="px-2.5 py-1 rounded-[5px] bg-accent hover:bg-accent-hover text-white text-xs font-medium disabled:opacity-40 shrink-0"
             >
               {savingBatch ? "保存中…" : "加入笔记"}
             </button>
@@ -870,7 +884,7 @@ export function QaPanel({
       {/* Input box */}
       <div className="p-3 border-t border-rule bg-sheet shrink-0">
         {activeMethodology && (
-          <div className="mb-1.5 flex items-center justify-between gap-2 px-2.5 py-1 rounded-[6px] border border-accent/30 bg-[#e9f1ee]/80 text-[11px] text-accent">
+          <div className="mb-1.5 flex items-center justify-between gap-2 px-2.5 py-1 rounded-[6px] border border-accent/30 bg-accent-soft/80 text-[11px] text-accent">
             <span className="truncate">
               已套用方法论：<strong>{activeMethodology.name}</strong>（可直接编辑下方内容后发送）
             </span>
@@ -893,7 +907,7 @@ export function QaPanel({
             onSelect={handlePickMention}
           />
         )}
-        <div className="border border-rule rounded-[8px] bg-paper/40 focus-within:border-accent">
+        <div className="border border-rule rounded-xl bg-[#f8fafc] focus-within:border-accent focus-within:bg-sheet transition-colors shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <textarea
             ref={textareaRef}
             rows={3}
@@ -924,32 +938,34 @@ export function QaPanel({
                 handleSend();
               }
             }}
-            placeholder="问这篇论文… 输入 @ 可主动调用方法论（Cmd/Ctrl+Enter 发送）"
-            className="w-full px-3 py-2 bg-transparent text-sm text-ink resize-none focus:outline-none"
+            placeholder="输入问题，或输入 @ 注入精读方法论模板… (Cmd/Ctrl+Enter 发送)"
+            className="w-full px-3 pt-2.5 pb-1.5 bg-transparent text-xs leading-relaxed text-ink resize-none focus:outline-none placeholder:text-slate-400"
           />
-          <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 border-t border-rule/60 flex-wrap">
-            <div className="flex items-center gap-1 text-[11px]">
-              {(
-                [
-                  ["auto", "自动"],
-                  ["fast", "快速"],
-                  ["agentic", "深度研究"],
-                ] as const
-              ).map(([mKey, mLabel]) => (
-                <button
-                  key={mKey}
-                  type="button"
-                  onClick={() => setMode(mKey)}
-                  className={`px-2 py-0.5 rounded-[4px] ${
-                    mode === mKey
-                      ? "bg-[#e9f1ee] text-accent font-medium"
-                      : "text-ink-2 hover:text-ink"
-                  }`}
-                >
-                  {mLabel}
-                </button>
-              ))}
-              <span className="text-rule mx-0.5">|</span>
+          <div className="px-2.5 py-1.5 border-t border-rule/60 space-y-1.5">
+            {/* Row 1: Mode segmented pills & grounding toggle */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center p-0.5 rounded-md bg-slate-200/60 text-[11px] shrink-0">
+                {(
+                  [
+                    ["auto", "自动"],
+                    ["fast", "快速"],
+                    ["agentic", "深度研究"],
+                  ] as const
+                ).map(([mKey, mLabel]) => (
+                  <button
+                    key={mKey}
+                    type="button"
+                    onClick={() => setMode(mKey)}
+                    className={`px-2 py-0.5 rounded-[5px] whitespace-nowrap transition-all ${
+                      mode === mKey
+                        ? "bg-sheet text-accent font-semibold shadow-sm"
+                        : "text-ink-2 hover:text-ink"
+                    }`}
+                  >
+                    {mLabel}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 onClick={() =>
@@ -960,39 +976,45 @@ export function QaPanel({
                     ? "思辨推演已开启：保留原文 [n] 锚点，同时允许发散批判与研究推演"
                     : "严格溯源模式：点击可切换为思辨推演模式"
                 }
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] border transition-colors ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] whitespace-nowrap shrink-0 transition-colors ${
                   reasoningMode === "exploratory"
                     ? "border-[#e6c396] bg-[#fdf3e7] text-[#9a5b13] font-medium"
-                    : "border-transparent text-ink-2 hover:text-ink"
+                    : "border-rule bg-sheet text-ink-2 hover:text-ink hover:border-slate-300"
                 }`}
               >
-                <Sparkles className="w-3 h-3" />
+                <Sparkles className="w-3 h-3 shrink-0" />
                 <span>{reasoningMode === "exploratory" ? "思辨推演" : "严格溯源"}</span>
               </button>
-              <ModelSelector
-                value={selectedModel}
-                onChange={setSelectedModel}
-                disabled={sending}
-                placement="top"
-                compact
-              />
-              <ThinkingDepthSelector
-                value={thinkingDepth}
-                onChange={setThinkingDepth}
-                disabled={sending}
-                placement="top"
-                compact
-              />
             </div>
-            <button
-              type="button"
-              disabled={sending || !input.trim()}
-              onClick={() => handleSend()}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-[6px] bg-accent hover:bg-[#1c463b] text-white text-xs font-medium disabled:opacity-40"
-            >
-              <Send className="w-3 h-3" />
-              <span>发送</span>
-            </button>
+
+            {/* Row 2: Model + Thinking depth + Send button */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <ModelSelector
+                  value={selectedModel}
+                  onChange={setSelectedModel}
+                  disabled={sending}
+                  placement="top"
+                  compact
+                />
+                <ThinkingDepthSelector
+                  value={thinkingDepth}
+                  onChange={setThinkingDepth}
+                  disabled={sending}
+                  placement="top"
+                  compact
+                />
+              </div>
+              <button
+                type="button"
+                disabled={sending || !input.trim()}
+                onClick={() => handleSend()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-accent hover:bg-accent-hover text-white text-xs font-semibold whitespace-nowrap shrink-0 shadow-sm transition-colors disabled:opacity-40"
+              >
+                <Send className="w-3 h-3 shrink-0" />
+                <span>发送</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

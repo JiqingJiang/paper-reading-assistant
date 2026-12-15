@@ -28,6 +28,28 @@ _DEFAULT_NATIVE_URLS = {
     "openrouter": "https://openrouter.ai/api/v1",
 }
 
+# Models whose reasoning/thinking mode is mandatory and cannot be disabled.
+_ALWAYS_THINKING_RE = re.compile(
+    r"(?:^|/)(?:"
+    r"deepseek-reasoner|"
+    r"deepseek-r1(?:[-_.]|$)|"
+    r"qwq(?:[-_.]|$)|"
+    r"glm-z1(?:[-_.]|$)|"
+    r"o1(?:[-_.]|$)|"
+    r"o3(?:[-_.]|$)|"
+    r"o4(?:[-_.]|$)|"
+    r"gemini-2\.5-pro(?:[-_.]|$)|"
+    r"gemini-3(?:\.\d+)?-pro(?:[-_.]|$)|"
+    r".*[-_](?:thinking|reasoner|r1)(?:[-_.]|$)"
+    r")",
+    re.IGNORECASE,
+)
+
+_DISABLE_THINKING_ERR_RE = re.compile(
+    r"(thinking|reasoning|reasoning_effort|enable_thinking|cannot be disabled|not supported|unsupported|invalid parameter|思考|推理|不支持关闭|始终思考|强制思考)",
+    re.IGNORECASE,
+)
+
 
 class LLMClient:
     def __init__(
@@ -69,7 +91,17 @@ class LLMClient:
             self._allow_empty_key and bool(self.active_base_url)
         )
 
-    def _should_disable_thinking(self, used_url: str) -> bool:
+    @staticmethod
+    def is_always_thinking_model(raw_model: str) -> bool:
+        """Return True if the model has mandatory thinking mode that cannot be turned off."""
+        cleaned = raw_model.strip()
+        if not cleaned:
+            return False
+        return bool(_ALWAYS_THINKING_RE.search(cleaned))
+
+    def _should_disable_thinking(self, used_url: str, raw_model: str = "") -> bool:
+        if raw_model and self.is_always_thinking_model(raw_model):
+            return False
         if self._disable_thinking is not None:
             return self._disable_thinking
         return "bigmodel.cn" in used_url
@@ -109,6 +141,40 @@ class LLMClient:
         # OpenAI, DeepSeek, Zhipu, DashScope, Moonshot, Ollama (/v1), custom OpenAI-compatible
         return f"openai/{model}", (used_url or None)
 
+    @staticmethod
+    def _has_disable_thinking_params(kwargs: dict[str, Any]) -> bool:
+        extra = kwargs.get("extra_body")
+        if isinstance(extra, dict):
+            th = extra.get("thinking")
+            if isinstance(th, dict) and th.get("type") == "disabled":
+                return True
+        if isinstance(kwargs.get("thinking"), dict) and kwargs["thinking"].get("type") == "disabled":
+            return True
+        if kwargs.get("reasoning_effort") in ("disable", "none"):
+            return True
+        return False
+
+    @staticmethod
+    def _strip_disable_thinking_params(kwargs: dict[str, Any], *, stream: bool) -> dict[str, Any]:
+        """Remove disable-thinking flags and raise max_tokens so mandatory-thinking models succeed."""
+        cleaned = dict(kwargs)
+        extra = cleaned.get("extra_body")
+        if isinstance(extra, dict):
+            new_extra = {k: v for k, v in extra.items() if k != "thinking"}
+            if new_extra:
+                cleaned["extra_body"] = new_extra
+            else:
+                cleaned.pop("extra_body", None)
+        if isinstance(cleaned.get("thinking"), dict) and cleaned["thinking"].get("type") == "disabled":
+            cleaned.pop("thinking", None)
+        if cleaned.get("reasoning_effort") in ("disable", "none"):
+            cleaned.pop("reasoning_effort", None)
+
+        min_budget = 12288 if stream else 4096
+        cleaned["max_tokens"] = max(int(cleaned.get("max_tokens") or 0), min_budget)
+        cleaned["timeout"] = max(float(cleaned.get("timeout") or 60.0), 120.0 if stream else 90.0)
+        return cleaned
+
     def build_litellm_kwargs(
         self,
         messages: list[dict[str, str]],
@@ -126,15 +192,32 @@ class LLMClient:
         raw_model = (model or self.active_model).strip()
         litellm_model, api_base = self._format_litellm_model(raw_model, used_url)
 
-        effective_depth: ThinkingDepth | None = thinking_depth
-        if effective_depth is None and self._should_disable_thinking(used_url):
-            effective_depth = "off"
+        always_thinking = self.is_always_thinking_model(raw_model)
 
+        effective_depth: ThinkingDepth | None = thinking_depth
+        if effective_depth is None and self._should_disable_thinking(used_url, raw_model):
+            effective_depth = "off"
+        if always_thinking and effective_depth == "off":
+            # Mandatory-thinking models cannot disable thinking; use low budget instead of sending invalid disable flags.
+            effective_depth = "low"
+
+        # Ensure generous completion token budgets whenever thinking is active so reasoning never starves final output.
         effective_max_tokens = max_tokens
-        if effective_depth == "medium":
-            effective_max_tokens = max(max_tokens, 6144)
+        if always_thinking:
+            if stream:
+                budget_map = {"low": 12288, "medium": 16384, "high": 24576}
+                effective_max_tokens = max(max_tokens, budget_map.get(effective_depth or "low", 12288))
+            else:
+                effective_max_tokens = max(max_tokens, 4096)
+        elif effective_depth == "low":
+            effective_max_tokens = max(max_tokens, 6144 if stream else 4096)
+        elif effective_depth == "medium":
+            effective_max_tokens = max(max_tokens, 10240 if stream else 6144)
         elif effective_depth == "high":
-            effective_max_tokens = max(max_tokens, 8192)
+            effective_max_tokens = max(max_tokens, 16384 if stream else 8192)
+
+        thinking_active = always_thinking or effective_depth in ("low", "medium", "high")
+        timeout_sec = (150.0 if thinking_active else 90.0) if stream else (90.0 if thinking_active else 60.0)
 
         kwargs: dict[str, Any] = {
             "model": litellm_model,
@@ -143,7 +226,7 @@ class LLMClient:
             "max_tokens": effective_max_tokens,
             "stream": stream,
             "drop_params": True,
-            "timeout": 90.0 if stream else 60.0,
+            "timeout": timeout_sec,
         }
         if api_base:
             kwargs["api_base"] = api_base
@@ -155,14 +238,16 @@ class LLMClient:
         # Map unified thinking_depth across providers via LiteLLM
         is_zhipu = self.provider_type == "zhipu" or "bigmodel.cn" in used_url
         if is_zhipu:
-            if effective_depth == "off":
+            if effective_depth == "off" and not always_thinking:
                 kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
             elif effective_depth in ("low", "medium", "high"):
                 kwargs["extra_body"] = {"thinking": {"type": "enabled"}}
-                kwargs["reasoning_effort"] = effective_depth
+                if not always_thinking:
+                    kwargs["reasoning_effort"] = effective_depth
         elif effective_depth in ("low", "medium", "high"):
-            kwargs["reasoning_effort"] = effective_depth
-        elif effective_depth == "off":
+            if not always_thinking or re.search(r"(?:^|/)(?:o1|o3|o4|gemini-)", raw_model, re.I):
+                kwargs["reasoning_effort"] = effective_depth
+        elif effective_depth == "off" and not always_thinking:
             if self.provider_type == "anthropic" or "claude" in raw_model.lower():
                 kwargs["thinking"] = {"type": "disabled"}
             elif self.provider_type == "gemini" or "gemini" in raw_model.lower():
@@ -177,6 +262,32 @@ class LLMClient:
         litellm.drop_params = True
         litellm.suppress_debug_info = True
         return litellm
+
+    def _call_completion_with_fallback(
+        self, litellm: Any, kwargs: dict[str, Any], *, stream: bool
+    ) -> tuple[Any, dict[str, Any]]:
+        """Invoke litellm.completion and auto-retry if thinking/reasoning params are rejected."""
+        try:
+            return litellm.completion(**kwargs), kwargs
+        except Exception as exc:
+            err_text = str(exc)
+            if self._has_disable_thinking_params(kwargs) and _DISABLE_THINKING_ERR_RE.search(
+                err_text
+            ):
+                retry_kwargs = self._strip_disable_thinking_params(kwargs, stream=stream)
+                try:
+                    return litellm.completion(**retry_kwargs), retry_kwargs
+                except Exception:
+                    retry_low = dict(retry_kwargs)
+                    retry_low["reasoning_effort"] = "low"
+                    return litellm.completion(**retry_low), retry_low
+            if kwargs.get("reasoning_effort") == "medium" and _DISABLE_THINKING_ERR_RE.search(
+                err_text
+            ):
+                retry_high = dict(kwargs)
+                retry_high["reasoning_effort"] = "high"
+                return litellm.completion(**retry_high), retry_high
+            raise
 
     def chat_completion(
         self,
@@ -204,10 +315,21 @@ class LLMClient:
                 stream=False,
                 thinking_depth=thinking_depth,
             )
-            resp = litellm.completion(**kwargs)
+            resp, used_kwargs = self._call_completion_with_fallback(litellm, kwargs, stream=False)
             choice = resp.choices[0]
             msg = choice.message
             text = (getattr(msg, "content", None) or "") if msg is not None else ""
+            finish_reason = getattr(choice, "finish_reason", None)
+
+            # If a thinking model exhausted max_tokens during reasoning and returned empty content, retry once with larger budget.
+            if not text.strip() and finish_reason == "length":
+                retry_kwargs = dict(used_kwargs)
+                retry_kwargs["max_tokens"] = max(int(used_kwargs.get("max_tokens") or 4096) * 2, 8192)
+                resp = litellm.completion(**retry_kwargs)
+                choice = resp.choices[0]
+                msg = choice.message
+                text = (getattr(msg, "content", None) or "") if msg is not None else ""
+
             usage = getattr(resp, "usage", None)
             prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0) if usage else 0
             completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0) if usage else 0
@@ -221,20 +343,25 @@ class LLMClient:
         return text, {"prompt_tokens": 0, "completion_tokens": len(text) // 2}
 
     @staticmethod
-    def _extract_stream_deltas(chunk: Any) -> tuple[str, str]:
-        """Extract (thinking_delta, content_delta) from a LiteLLM streaming chunk."""
+    def _extract_stream_deltas(chunk: Any) -> tuple[str, str, str | None]:
+        """Extract (thinking_delta, content_delta, finish_reason) from a LiteLLM streaming chunk."""
         choices = getattr(chunk, "choices", None)
         if not choices and isinstance(chunk, dict):
             choices = chunk.get("choices")
         if not choices:
-            return "", ""
+            return "", "", None
 
         first = choices[0]
+        finish_reason = (
+            first.get("finish_reason")
+            if isinstance(first, dict)
+            else getattr(first, "finish_reason", None)
+        )
         delta = getattr(first, "delta", None)
         if delta is None and isinstance(first, dict):
             delta = first.get("delta")
         if delta is None:
-            return "", ""
+            return "", "", str(finish_reason) if finish_reason else None
 
         def _get(obj: Any, key: str) -> Any:
             if isinstance(obj, dict):
@@ -247,7 +374,7 @@ class LLMClient:
             return val
 
         content = _get(delta, "content")
-        reasoning = _get(delta, "reasoning_content")
+        reasoning = _get(delta, "reasoning_content") or _get(delta, "reasoning")
         if not reasoning:
             blocks = _get(delta, "thinking_blocks")
             if isinstance(blocks, list):
@@ -258,7 +385,11 @@ class LLMClient:
                 ]
                 reasoning = "".join(parts)
 
-        return (str(reasoning) if reasoning else ""), (str(content) if content else "")
+        return (
+            (str(reasoning) if reasoning else ""),
+            (str(content) if content else ""),
+            str(finish_reason) if finish_reason else None,
+        )
 
     def stream_chat_events(
         self,
@@ -279,13 +410,42 @@ class LLMClient:
                 stream=True,
                 thinking_depth=thinking_depth,
             )
-            response = litellm.completion(**kwargs)
+            response, used_kwargs = self._call_completion_with_fallback(litellm, kwargs, stream=True)
+            emitted_thinking = False
+            emitted_content = False
+            last_finish_reason: str | None = None
             for chunk in response:
-                thinking_delta, content_delta = self._extract_stream_deltas(chunk)
+                thinking_delta, content_delta, finish_reason = self._extract_stream_deltas(chunk)
+                if finish_reason:
+                    last_finish_reason = finish_reason
                 if thinking_delta:
+                    emitted_thinking = True
                     yield ("thinking", thinking_delta)
                 if content_delta:
+                    emitted_content = True
                     yield ("token", content_delta)
+
+            # Recovery: if thinking consumed the entire max_tokens budget before emitting any visible reply,
+            # automatically retry once with a larger completion budget and concise-thinking guidance.
+            if not emitted_content and (emitted_thinking or last_finish_reason == "length"):
+                recovery_messages = list(messages) + [
+                    {
+                        "role": "system",
+                        "content": "请精简内部推理过程，务必直接输出清晰、完整的最终中文回答并标注引用 [n]。",
+                    }
+                ]
+                retry_kwargs = dict(used_kwargs)
+                retry_kwargs["messages"] = recovery_messages
+                retry_kwargs["max_tokens"] = max(
+                    int(used_kwargs.get("max_tokens") or 8192) * 2, 16384
+                )
+                retry_response = litellm.completion(**retry_kwargs)
+                for chunk in retry_response:
+                    thinking_delta, content_delta, _ = self._extract_stream_deltas(chunk)
+                    if thinking_delta:
+                        yield ("thinking", thinking_delta)
+                    if content_delta:
+                        yield ("token", content_delta)
             return
 
         # Offline streaming fallback

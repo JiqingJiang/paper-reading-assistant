@@ -10,6 +10,8 @@ from app.config import Settings
 from app.domain.auth import UserPublic
 from app.domain.llm_provider import (
     LLMProviderCreateRequest,
+    LLMProviderDiscoverModelsRequest,
+    LLMProviderDiscoverModelsResponse,
     LLMProviderPublic,
     LLMProviderTestRequest,
     LLMProviderTestResponse,
@@ -42,6 +44,15 @@ def create_llm_provider(
     svc: LLMProviderService = Depends(_get_service),
 ) -> LLMProviderPublic:
     return svc.create_provider(current_user.id, req)
+
+
+@router.post("/discover-models", response_model=LLMProviderDiscoverModelsResponse)
+def discover_llm_models(
+    req: LLMProviderDiscoverModelsRequest,
+    current_user: UserPublic = Depends(get_current_user),
+    svc: LLMProviderService = Depends(_get_service),
+) -> LLMProviderDiscoverModelsResponse:
+    return svc.discover_models(current_user.id, req)
 
 
 @router.patch("/{provider_id}", response_model=LLMProviderPublic)

@@ -39,6 +39,7 @@ import {
   useThinkingDepth,
 } from "@/components/ModelSelector";
 import { PaperAssetImage } from "@/components/PaperAssetImage";
+import { ResizeHandle, useResizableWidth } from "@/components/ResizableHandle";
 import { SessionMemoryModal } from "@/components/SessionMemoryModal";
 
 interface ChatTurn {
@@ -79,10 +80,11 @@ export function ChatPage() {
   });
   const papers = papersData?.items ?? [];
 
-  const { data: allSessions = [] } = useQuery({
+  const { data: rawSessions = [] } = useQuery({
     queryKey: ["chat-sessions"],
     queryFn: api.listChatSessions,
   });
+  const allSessions = rawSessions.filter((s) => s.scope_type !== "notes");
 
   const [leftTab, setLeftTab] = useState<"sessions" | "scope">("sessions");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -106,6 +108,20 @@ export function ChatPage() {
   const [showMemoryModal, setShowMemoryModal] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const activeSession = allSessions.find((s) => s.id === sessionId) ?? null;
+  const leftSidebar = useResizableWidth({
+    storageKey: "paperlens.chat.leftWidth",
+    defaultWidth: 272,
+    minWidth: 210,
+    maxWidth: 480,
+    side: "left",
+  });
+  const rightSidebar = useResizableWidth({
+    storageKey: "paperlens.chat.rightWidth",
+    defaultWidth: 320,
+    minWidth: 240,
+    maxWidth: 520,
+    side: "right",
+  });
 
   const [activeMention, setActiveMention] = useState<ActiveMention | null>(null);
   const [mentionIdx, setMentionIdx] = useState(0);
@@ -357,6 +373,9 @@ export function ChatPage() {
                 return { ...t, status: "complete", content: String(data.reason ?? "") };
               }
               if (ev === "done") {
+                if (data.memory_updated) {
+                  queryClient.invalidateQueries({ queryKey: ["chat-sessions"] });
+                }
                 return {
                   ...t,
                   status: "complete",
@@ -390,30 +409,35 @@ export function ChatPage() {
   return (
     <div className="h-full flex bg-paper">
       {/* Left: Sessions & Scope selector */}
-      <aside className="w-64 border-r border-rule bg-sheet flex flex-col shrink-0">
-        <div className="p-2.5 border-b border-rule flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setLeftTab("sessions")}
-            className={`flex-1 py-1.5 rounded-[6px] text-xs font-medium ${
-              leftTab === "sessions"
-                ? "bg-[#e9f1ee] text-accent"
-                : "text-ink-2 hover:text-ink hover:bg-paper"
-            }`}
-          >
-            历史会话（{allSessions.length}）
-          </button>
-          <button
-            type="button"
-            onClick={() => setLeftTab("scope")}
-            className={`flex-1 py-1.5 rounded-[6px] text-xs font-medium ${
-              leftTab === "scope"
-                ? "bg-[#e9f1ee] text-accent"
-                : "text-ink-2 hover:text-ink hover:bg-paper"
-            }`}
-          >
-            文献范围
-          </button>
+      <aside
+        style={{ width: leftSidebar.width }}
+        className="border-r border-rule/90 bg-sheet flex flex-col shrink-0"
+      >
+        <div className="p-2.5 border-b border-rule/80">
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-paper border border-rule/60">
+            <button
+              type="button"
+              onClick={() => setLeftTab("sessions")}
+              className={`py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-all ${
+                leftTab === "sessions"
+                  ? "bg-sheet text-accent shadow-sm"
+                  : "text-ink-2 hover:text-ink"
+              }`}
+            >
+              历史会话（{allSessions.length}）
+            </button>
+            <button
+              type="button"
+              onClick={() => setLeftTab("scope")}
+              className={`py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-all ${
+                leftTab === "scope"
+                  ? "bg-sheet text-accent shadow-sm"
+                  : "text-ink-2 hover:text-ink"
+              }`}
+            >
+              文献范围
+            </button>
+          </div>
         </div>
 
         {leftTab === "sessions" ? (
@@ -421,7 +445,7 @@ export function ChatPage() {
             <button
               type="button"
               onClick={handleNewSession}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-[6px] border border-dashed border-accent/50 bg-[#e9f1ee]/50 text-accent text-xs font-medium hover:bg-[#e9f1ee]"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg saas-brand-gradient hover:brightness-105 text-white text-xs font-medium shadow-btn-primary transition-all"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>新建对话</span>
@@ -437,7 +461,7 @@ export function ChatPage() {
                       key={s.id}
                       className={`group flex items-center gap-1.5 px-2.5 py-2 rounded-[6px] border text-xs cursor-pointer transition-colors ${
                         active
-                          ? "border-accent/40 bg-[#e9f1ee] text-accent"
+                          ? "border-accent/40 bg-accent-soft text-accent"
                           : "border-transparent hover:bg-paper text-ink"
                       }`}
                       onClick={() => selectSession(s)}
@@ -489,18 +513,27 @@ export function ChatPage() {
         )}
       </aside>
 
+      <ResizeHandle
+        onMouseDown={leftSidebar.onMouseDown}
+        onDoubleClick={leftSidebar.onDoubleClick}
+        isDragging={leftSidebar.isDragging}
+        label="拖动调整历史对话侧边栏宽度（双击恢复默认）"
+      />
+
       {/* Center: Conversation */}
       <section className="flex-1 flex flex-col min-w-0">
-        <header className="h-12 px-6 border-b border-rule bg-sheet flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-sm font-semibold text-ink">跨篇学术对话</h1>
+        <header className="h-14 px-6 border-b border-rule/90 bg-sheet shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <h1 className="text-sm font-semibold tracking-tight text-ink whitespace-nowrap">
+              跨篇学术对话
+            </h1>
             {turns.length >= 8 && (
-              <span className="text-[11px] text-ink-2 bg-paper px-2 py-0.5 rounded-[4px] border border-rule">
+              <span className="text-[11px] text-ink-2 bg-paper px-2 py-0.5 rounded-[4px] border border-rule whitespace-nowrap truncate">
                 第 {Math.ceil(turns.length / 2)} 轮 · 早期上下文已自动压缩
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-2 text-xs shrink-0">
             {turns.length > 0 && (
               <button
                 type="button"
@@ -510,13 +543,13 @@ export function ChatPage() {
                   setSelectedTurnIds([]);
                 }}
                 title="勾选多条聊天记录存为笔记或追加到已有笔记"
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border disabled:opacity-40 ${
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border whitespace-nowrap disabled:opacity-40 ${
                   selectingForNote
-                    ? "border-accent bg-[#e9f1ee] text-accent font-medium"
+                    ? "border-accent bg-accent-soft text-accent font-medium"
                     : "border-rule bg-paper/60 text-ink-2 hover:text-accent hover:border-accent/40"
                 }`}
               >
-                <ListChecks className="w-3.5 h-3.5" />
+                <ListChecks className="w-3.5 h-3.5 shrink-0" />
                 <span>选入笔记</span>
               </button>
             )}
@@ -526,73 +559,14 @@ export function ChatPage() {
                 disabled={sending}
                 onClick={() => setShowMemoryModal(true)}
                 title="查看/编辑会话记忆与钉选约束"
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border border-rule bg-paper/60 text-ink-2 hover:text-accent hover:border-accent/40 disabled:opacity-40"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border border-rule bg-paper/60 text-ink-2 hover:text-accent hover:border-accent/40 whitespace-nowrap disabled:opacity-40"
               >
-                <Pin className="w-3.5 h-3.5" />
+                <Pin className="w-3.5 h-3.5 shrink-0" />
                 <span>记忆</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() =>
-                setReasoningMode((r) => (r === "grounded" ? "exploratory" : "grounded"))
-              }
-              title={
-                reasoningMode === "exploratory"
-                  ? "思辨推演已开启：保留原文 [n] 锚点，同时允许发散批判与研究推演"
-                  : "严格溯源模式：点击可切换为思辨推演模式"
-              }
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border transition-colors ${
-                reasoningMode === "exploratory"
-                  ? "border-[#e6c396] bg-[#fdf3e7] text-[#9a5b13] font-medium"
-                  : "border-rule bg-paper/60 text-ink-2 hover:text-ink"
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{reasoningMode === "exploratory" ? "思辨推演" : "严格溯源"}</span>
-            </button>
-            <ModelSelector
-              value={selectedModel}
-              onChange={setSelectedModel}
-              disabled={sending}
-              placement="bottom"
-            />
-            <ThinkingDepthSelector
-              value={thinkingDepth}
-              onChange={setThinkingDepth}
-              disabled={sending}
-              placement="bottom"
-            />
-            <div className="flex items-center gap-1">
-              {(["auto", "fast", "agentic"] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setMode(m)}
-                  className={`px-2.5 py-1 rounded-[6px] ${
-                    mode === m ? "bg-[#e9f1ee] text-accent font-medium" : "text-ink-2 hover:text-ink"
-                  }`}
-                >
-                  {m === "auto" ? "自动" : m === "fast" ? "快速" : "深度研究"}
-                </button>
-              ))}
-            </div>
           </div>
         </header>
-
-        <MethodologyBar
-          scope="multi"
-          selectedId={activeMethodology?.id}
-          disabled={sending}
-          onSelect={(m: MethodologyPublic, expandedPrompt: string) => {
-            setActiveMethodology(m);
-            if (isExploratoryMethodology(m.id)) {
-              setReasoningMode("exploratory");
-            }
-            setInput(expandedPrompt);
-            inputRef.current?.focus();
-          }}
-        />
 
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
           {loadingSession ? (
@@ -600,8 +574,14 @@ export function ChatPage() {
               正在加载会话记录…
             </div>
           ) : turns.length === 0 ? (
-            <div className="max-w-lg mx-auto py-16 text-center text-sm text-ink-2">
-              选择左侧论文后即可发起跨篇比较、方法梳理或表格数值分析。
+            <div className="max-w-md mx-auto my-14 p-8 rounded-2xl bg-sheet border border-rule/80 shadow-card text-center">
+              <div className="w-11 h-11 rounded-xl bg-accent-soft text-accent flex items-center justify-center mx-auto mb-3">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <h2 className="text-base font-semibold text-ink mb-1.5">发起跨篇学术研究对话</h2>
+              <p className="text-xs leading-relaxed text-ink-2">
+                选择左侧论文后即可发起多篇方法对比、实验表格核对或综述思路梳理，每条结论支持一键溯源至 PDF 原文。
+              </p>
             </div>
           ) : (
             turns.map((t) =>
@@ -616,7 +596,7 @@ export function ChatPage() {
                       aria-label="选择此条提问"
                     />
                   )}
-                  <div className="max-w-[78%] px-3.5 py-2 rounded-[10px] rounded-tr-[3px] bg-[#e9f1ee] border border-accent/25 text-sm text-ink font-medium whitespace-pre-wrap break-words">
+                  <div className="max-w-[78%] px-4 py-2.5 rounded-2xl rounded-tr-sm bg-accent text-sm text-white shadow-sm whitespace-pre-wrap break-words">
                     {t.content}
                   </div>
                 </div>
@@ -631,7 +611,7 @@ export function ChatPage() {
                       aria-label="选择此条回答"
                     />
                   )}
-                  <div className="max-w-[88%] bg-sheet border border-rule rounded-[10px] rounded-tl-[3px] p-4 space-y-2">
+                  <div className="max-w-[88%] bg-sheet border border-rule/80 rounded-2xl rounded-tl-sm shadow-card p-4 space-y-2.5">
                     {t.appliedMethodology && (
                       <AppliedMethodologyBadge methodology={t.appliedMethodology} />
                     )}
@@ -691,7 +671,7 @@ export function ChatPage() {
         </div>
 
         {noteNotice && (
-          <div className="px-6 py-1.5 border-t border-accent/25 bg-[#e9f1ee]/80 flex items-center justify-between text-xs text-accent">
+          <div className="px-6 py-1.5 border-t border-accent/25 bg-accent-soft/80 flex items-center justify-between text-xs text-accent">
             <span>{noteNotice}</span>
             <div className="flex items-center gap-3">
               <Link to="/notes" className="font-medium underline">
@@ -726,7 +706,7 @@ export function ChatPage() {
                 type="button"
                 disabled={selectedTurnIds.length === 0 || savingBatch}
                 onClick={handleSaveSelectedToNote}
-                className="px-3 py-1 rounded-[6px] bg-accent hover:bg-[#1c463b] text-white text-xs font-medium disabled:opacity-40"
+                className="px-3 py-1 rounded-[6px] bg-accent hover:bg-accent-hover text-white text-xs font-medium disabled:opacity-40"
               >
                 {savingBatch ? "保存中…" : "加入笔记"}
               </button>
@@ -744,10 +724,24 @@ export function ChatPage() {
           </div>
         )}
 
-        <div className="p-4 border-t border-rule bg-sheet">
+        <div className="px-4 py-3 border-t border-rule bg-sheet shrink-0">
           <div className="max-w-3xl mx-auto space-y-2">
+            <MethodologyBar
+              scope="multi"
+              variant="composer"
+              selectedId={activeMethodology?.id}
+              disabled={sending}
+              onSelect={(m: MethodologyPublic, expandedPrompt: string) => {
+                setActiveMethodology(m);
+                if (isExploratoryMethodology(m.id)) {
+                  setReasoningMode("exploratory");
+                }
+                setInput(expandedPrompt);
+                inputRef.current?.focus();
+              }}
+            />
             {activeMethodology && (
-              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-[6px] border border-accent/30 bg-[#e9f1ee]/80 text-xs text-accent">
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-[6px] border border-accent/30 bg-accent-soft/80 text-xs text-accent">
                 <span className="truncate">
                   已套用方法论：<strong>{activeMethodology.name}</strong>（可直接编辑下方内容后点击发送）
                 </span>
@@ -770,7 +764,7 @@ export function ChatPage() {
                 onSelect={handlePickMention}
               />
             )}
-            <div className="flex items-end gap-2">
+            <div className="border border-rule rounded-xl bg-[#f8fafc] focus-within:border-accent focus-within:bg-sheet transition-colors shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
               <textarea
                 ref={inputRef}
                 rows={3}
@@ -802,24 +796,94 @@ export function ChatPage() {
                   }
                 }}
                 placeholder="输入跨篇研究问题… 输入 @ 可主动调用方法论（Enter 发送，Shift+Enter 换行）"
-                className="flex-1 px-3 py-2 border border-rule rounded-[6px] bg-paper/40 text-sm resize-none focus:outline-none focus:border-accent"
+                className="w-full px-3 pt-2.5 pb-1.5 bg-transparent text-sm leading-relaxed text-ink resize-none focus:outline-none placeholder:text-slate-400"
               />
-              <button
-                type="button"
-                disabled={sending || !input.trim()}
-                onClick={() => handleSend()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[6px] bg-accent text-white text-sm font-medium disabled:opacity-40 shrink-0"
-              >
-                <Send className="w-4 h-4" />
-                <span>发送</span>
-              </button>
+              <div className="px-2.5 py-1.5 border-t border-rule/60 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <div className="inline-flex items-center p-0.5 rounded-md bg-slate-200/60 text-[11px] shrink-0">
+                    {(
+                      [
+                        ["auto", "自动"],
+                        ["fast", "快速"],
+                        ["agentic", "深度研究"],
+                      ] as const
+                    ).map(([mKey, mLabel]) => (
+                      <button
+                        key={mKey}
+                        type="button"
+                        onClick={() => setMode(mKey)}
+                        className={`px-2 py-0.5 rounded-[5px] whitespace-nowrap transition-all ${
+                          mode === mKey
+                            ? "bg-sheet text-accent font-semibold shadow-sm"
+                            : "text-ink-2 hover:text-ink"
+                        }`}
+                      >
+                        {mLabel}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setReasoningMode((r) => (r === "grounded" ? "exploratory" : "grounded"))
+                    }
+                    title={
+                      reasoningMode === "exploratory"
+                        ? "思辨推演已开启：保留原文 [n] 锚点，同时允许发散批判与研究推演"
+                        : "严格溯源模式：点击可切换为思辨推演模式"
+                    }
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] whitespace-nowrap shrink-0 transition-colors ${
+                      reasoningMode === "exploratory"
+                        ? "border-[#e6c396] bg-[#fdf3e7] text-[#9a5b13] font-medium"
+                        : "border-rule bg-sheet text-ink-2 hover:text-ink hover:border-slate-300"
+                    }`}
+                  >
+                    <Sparkles className="w-3 h-3 shrink-0" />
+                    <span>{reasoningMode === "exploratory" ? "思辨推演" : "严格溯源"}</span>
+                  </button>
+                  <ModelSelector
+                    value={selectedModel}
+                    onChange={setSelectedModel}
+                    disabled={sending}
+                    placement="top"
+                    compact
+                  />
+                  <ThinkingDepthSelector
+                    value={thinkingDepth}
+                    onChange={setThinkingDepth}
+                    disabled={sending}
+                    placement="top"
+                    compact
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={sending || !input.trim()}
+                  onClick={() => handleSend()}
+                  className="ml-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-accent hover:bg-accent-hover text-white text-xs font-semibold whitespace-nowrap shrink-0 shadow-sm transition-colors disabled:opacity-40"
+                >
+                  <Send className="w-3 h-3 shrink-0" />
+                  <span>发送</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
+      <ResizeHandle
+        onMouseDown={rightSidebar.onMouseDown}
+        onDoubleClick={rightSidebar.onDoubleClick}
+        isDragging={rightSidebar.isDragging}
+        className="hidden xl:flex"
+        label="拖动调整引用来源侧边栏宽度（双击恢复默认）"
+      />
+
       {/* Right: Cited sources panel */}
-      <aside className="w-80 border-l border-rule bg-sheet p-4 overflow-y-auto shrink-0 hidden xl:block">
+      <aside
+        style={{ width: rightSidebar.width }}
+        className="border-l border-rule bg-sheet p-4 overflow-y-auto shrink-0 hidden xl:block"
+      >
         <h2 className="text-sm font-semibold text-ink mb-3">引用来源预览</h2>
         {activeCitations.length === 0 ? (
           <p className="text-xs text-ink-2">提问后此处展示所有被引用论文及页码定位入口。</p>

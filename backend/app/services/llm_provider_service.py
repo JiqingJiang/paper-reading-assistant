@@ -15,6 +15,8 @@ from app.db.models import LLMProviderORM
 from app.domain.common import AppError
 from app.domain.llm_provider import (
     LLMProviderCreateRequest,
+    LLMProviderDiscoverModelsRequest,
+    LLMProviderDiscoverModelsResponse,
     LLMProviderPublic,
     LLMProviderTestResponse,
     LLMProviderUpdateRequest,
@@ -309,3 +311,119 @@ class LLMProviderService:
                 message=f"连接失败：{str(exc)[:160]}",
                 latency_ms=latency_ms,
             )
+
+    @staticmethod
+    def _extract_model_ids(payload: object, *, is_gemini: bool = False) -> list[str]:
+        if not isinstance(payload, dict):
+            return []
+        raw_items: list[object] = []
+        if isinstance(payload.get("data"), list):
+            raw_items = payload["data"]
+        elif isinstance(payload.get("models"), list):
+            raw_items = payload["models"]
+
+        ids: list[str] = []
+        for item in raw_items:
+            if isinstance(item, str):
+                ids.append(item)
+                continue
+            if not isinstance(item, dict):
+                continue
+            if is_gemini:
+                methods = item.get("supportedGenerationMethods")
+                if isinstance(methods, list) and "generateContent" not in methods:
+                    continue
+            mid = item.get("id") or item.get("name")
+            if isinstance(mid, str) and mid.strip():
+                cleaned = mid.strip()
+                if is_gemini and cleaned.startswith("models/"):
+                    cleaned = cleaned[len("models/") :]
+                ids.append(cleaned)
+        return _clean_models(ids)
+
+    def discover_models(
+        self, user_id: str, req: LLMProviderDiscoverModelsRequest
+    ) -> LLMProviderDiscoverModelsResponse:
+        base_url = req.base_url.strip().rstrip("/")
+        if not base_url.startswith(("http://", "https://")):
+            return LLMProviderDiscoverModelsResponse(
+                ok=False, models=[], message="请先填写有效的 Base URL（以 http:// 或 https:// 开头）。"
+            )
+
+        ptype = (req.provider_type or "openai_compatible").strip().lower()
+        api_key = req.api_key.strip()
+        if not api_key and req.provider_id:
+            if req.provider_id == SYSTEM_ENV_PROVIDER_ID:
+                api_key = self.settings.llm_api_key.strip()
+            else:
+                row = self._get_owned(user_id, req.provider_id)
+                api_key = (row.api_key or "").strip()
+
+        if not api_key and not _allows_empty_key(ptype, base_url):
+            return LLMProviderDiscoverModelsResponse(
+                ok=False, models=[], message="请先填写 API Key 再获取可用模型列表。"
+            )
+
+        is_anthropic = ptype == "anthropic" or "api.anthropic.com" in base_url.lower()
+        is_gemini = ptype == "gemini" or "generativelanguage.googleapis.com" in base_url.lower()
+        is_ollama = ptype == "ollama" or ":11434" in base_url.lower()
+
+        attempts: list[tuple[str, dict[str, str], dict[str, str], bool]] = []
+        if is_anthropic:
+            url = f"{base_url}/models" if base_url.endswith("/v1") else f"{base_url}/v1/models"
+            attempts.append(
+                (
+                    url,
+                    {"x-api-key": api_key, "anthropic-version": "2023-06-01"},
+                    {},
+                    False,
+                )
+            )
+        elif is_gemini:
+            gem_url = (
+                f"{base_url}/models"
+                if base_url.endswith(("/v1", "/v1beta"))
+                else f"{base_url}/v1beta/models"
+            )
+            attempts.append((gem_url, {}, {"key": api_key} if api_key else {}, True))
+            headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+            attempts.append((f"{base_url}/models", headers, {}, False))
+        else:
+            headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+            attempts.append((f"{base_url}/models", headers, {}, False))
+            if not base_url.endswith(("/v1", "/v2", "/v3", "/v4")):
+                attempts.append((f"{base_url}/v1/models", headers, {}, False))
+            if is_ollama:
+                ollama_root = base_url[:-3] if base_url.endswith("/v1") else base_url
+                attempts.append((f"{ollama_root}/api/tags", {}, {}, False))
+
+        last_err = ""
+        with httpx.Client(timeout=15.0, follow_redirects=True) as http_client:
+            for url, headers, params, gem_flag in attempts:
+                try:
+                    resp = http_client.get(url, headers=headers, params=params)
+                    if resp.status_code == 404:
+                        last_err = f"HTTP 404 ({url})"
+                        continue
+                    resp.raise_for_status()
+                    models = self._extract_model_ids(resp.json(), is_gemini=gem_flag)
+                    if models:
+                        return LLMProviderDiscoverModelsResponse(
+                            ok=True,
+                            models=models,
+                            message=f"已自动获取 {len(models)} 个可用模型",
+                        )
+                    last_err = "接口返回成功，但模型列表为空。"
+                except httpx.HTTPStatusError as exc:
+                    detail = exc.response.text[:140].strip()
+                    last_err = f"HTTP {exc.response.status_code}: {detail or exc.response.reason_phrase}"
+                    if exc.response.status_code in (401, 403):
+                        break
+                except Exception as exc:
+                    last_err = str(exc)[:140]
+
+        return LLMProviderDiscoverModelsResponse(
+            ok=False,
+            models=[],
+            message=f"未能自动获取模型列表（{last_err or '该接口可能不支持 /models'}），你仍可手动填写。",
+        )

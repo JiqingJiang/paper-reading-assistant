@@ -14,7 +14,7 @@ interface Props {
 const REASONING_TAG_STYLES: Record<string, string> = {
   批判推演: "bg-[#fdf3e7] text-[#9a5b13] border-[#e6c396]",
   延伸假设: "bg-[#eef2fa] text-[#33528a] border-[#c2d0ea]",
-  研究启发: "bg-[#e9f1ee] text-accent border-accent/35",
+  研究启发: "bg-accent-soft text-accent border-accent/35",
   通用知识: "bg-paper text-ink-2 border-rule",
 };
 
@@ -65,10 +65,10 @@ export function MarkdownWithCitations({
   const hasPartial = verdicts.some((v) => v.label === "partial");
 
   const chipClass = hasUnsupported
-    ? "bg-[#fef3f2] text-unsupported border-unsupported/40"
+    ? "bg-red-50 text-unsupported border-unsupported/40"
     : hasPartial
-      ? "bg-[#fdf6e7] text-partial border-partial/40"
-      : "bg-[#e9f1ee] text-accent border-accent/30";
+      ? "bg-amber-50 text-partial border-partial/40"
+      : "bg-accent-soft text-accent border-accent/30";
 
   const processed = injectCitationLinks(content);
 

@@ -28,10 +28,17 @@ interface Props {
   scope: "paper" | "multi";
   selectedId?: string | null;
   disabled?: boolean;
+  variant?: "header" | "composer";
   onSelect: (methodology: MethodologyPublic, expandedPrompt: string) => void;
 }
 
-export function MethodologyBar({ scope, selectedId, disabled, onSelect }: Props) {
+export function MethodologyBar({
+  scope,
+  selectedId,
+  disabled,
+  variant = "header",
+  onSelect,
+}: Props) {
   const [showModal, setShowModal] = useState(false);
 
   const { data: methodologies = [] } = useQuery({
@@ -41,11 +48,16 @@ export function MethodologyBar({ scope, selectedId, disabled, onSelect }: Props)
 
   if (methodologies.length === 0) return null;
 
+  const containerClass =
+    variant === "composer"
+      ? "flex items-center gap-1.5 flex-wrap"
+      : "px-3 py-2 border-b border-rule bg-paper/50 flex items-center gap-1.5 flex-wrap shrink-0";
+
   return (
     <>
-      <div className="px-3 py-2 border-b border-rule bg-paper/50 flex items-center gap-1.5 flex-wrap shrink-0">
-        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-2 mr-1 shrink-0">
-          <BookOpen className="w-3 h-3 text-accent" />
+      <div className={containerClass}>
+        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-2 mr-0.5 whitespace-nowrap shrink-0">
+          <BookOpen className="w-3 h-3 text-accent shrink-0" />
           <span>方法论</span>
         </span>
         {methodologies.slice(0, 6).map((m) => {
@@ -57,10 +69,10 @@ export function MethodologyBar({ scope, selectedId, disabled, onSelect }: Props)
               disabled={disabled}
               onClick={() => onSelect(m, formatMethodologyPrompt(m))}
               title={`${m.description || m.name}（点击将全部追问步骤填入输入框，可自由增删编辑后发送）`}
-              className={`px-2 py-0.5 rounded-[5px] border text-[11px] font-medium transition-colors disabled:opacity-40 ${
+              className={`px-2 py-0.5 rounded-[5px] border text-[11px] font-medium whitespace-nowrap transition-colors disabled:opacity-40 ${
                 active
-                  ? "border-accent bg-[#e9f1ee] text-accent"
-                  : "border-accent/25 bg-[#e9f1ee]/55 hover:bg-[#e9f1ee] text-accent"
+                  ? "border-accent bg-accent-soft text-accent"
+                  : "border-accent/25 bg-accent-soft/55 hover:bg-accent-soft text-accent"
               }`}
             >
               {m.name}
@@ -70,10 +82,10 @@ export function MethodologyBar({ scope, selectedId, disabled, onSelect }: Props)
         <button
           type="button"
           onClick={() => setShowModal(true)}
-          className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] border border-rule bg-sheet hover:border-accent/40 text-[11px] text-ink-2 hover:text-ink shrink-0"
+          className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] border border-rule bg-sheet hover:border-accent/40 text-[11px] text-ink-2 hover:text-ink whitespace-nowrap shrink-0"
           title="查看方法论步骤或新建自定义模板"
         >
-          <SlidersHorizontal className="w-3 h-3" />
+          <SlidersHorizontal className="w-3 h-3 shrink-0" />
           <span>管理 / 自定义</span>
         </button>
       </div>

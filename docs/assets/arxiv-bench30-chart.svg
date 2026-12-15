@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 460" width="1200" height="460" role="img" aria-label="arxiv_bench30 Benchmark Results">
+  <defs>
+    <filter id="panelShadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#0f172a" flood-opacity="0.05"/>
+    </filter>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0" y="0" width="1200" height="460" rx="16" fill="#f8fafc"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="458.5" rx="15.5" fill="none" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="40" y="44" font-family="Inter, PingFang SC, sans-serif" font-size="20" font-weight="800" fill="#0f172a">arxiv_bench30 离线检索评测实测对比</text>
+  <text x="40" y="68" font-family="Inter, PingFang SC, sans-serif" font-size="12.5" fill="#64748b">基于 3 篇公开经典论文（Attention / RAG / LoRA）共 30 道六分类测试题 · 参考文献分块 + 多片段路由 + 中英学术同义词定向优化</text>
+
+  <!-- Legend -->
+  <g transform="translate(888, 34)" font-family="Inter, PingFang SC, sans-serif" font-size="12" font-weight="600">
+    <rect x="0" y="0" width="14" height="14" rx="3" fill="#cbd5e1"/>
+    <text x="20" y="11.5" fill="#475569">Baseline</text>
+    <rect x="92" y="0" width="14" height="14" rx="3" fill="#4f46e5"/>
+    <text x="112" y="11.5" fill="#0f172a">Optimized</text>
+    <rect x="192" y="-2" width="80" height="18" rx="9" fill="#ecfdf5"/>
+    <text x="232" y="11" font-size="11" fill="#047857" text-anchor="middle">+pp 提升</text>
+  </g>
+
+  <!-- ================= LEFT CARD: OVERALL METRICS ================= -->
+  <g transform="translate(40, 92)" filter="url(#panelShadow)">
+    <rect x="0" y="0" width="545" height="328" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+    <text x="24" y="34" font-family="Inter, PingFang SC, sans-serif" font-size="14.5" font-weight="700" fill="#0f172a">核心检索指标总览（30 题全集）</text>
+
+    <!-- Y-axis gridlines (0% to 100%, height 200px: y=268 is 0%, y=68 is 100%) -->
+    <g stroke="#f1f5f9" stroke-width="1" font-family="Inter, sans-serif" font-size="10.5" fill="#94a3b8">
+      <line x1="56" y1="68" x2="518" y2="68"/><text x="48" y="72" stroke="none" text-anchor="end">100%</text>
+      <line x1="56" y1="118" x2="518" y2="118"/><text x="48" y="122" stroke="none" text-anchor="end">75%</text>
+      <line x1="56" y1="168" x2="518" y2="168"/><text x="48" y="172" stroke="none" text-anchor="end">50%</text>
+      <line x1="56" y1="218" x2="518" y2="218"/><text x="48" y="222" stroke="none" text-anchor="end">25%</text>
+      <line x1="56" y1="268" x2="518" y2="268" stroke="#cbd5e1"/><text x="48" y="272" stroke="none" text-anchor="end">0%</text>
+    </g>
+
+    <!-- Group 1: Recall@8 (78.21% -> 91.03%) -->
+    <g transform="translate(82, 0)" font-family="Inter, sans-serif">
+      <rect x="0" y="111.6" width="32" height="156.4" rx="4" fill="#cbd5e1"/>
+      <text x="16" y="105" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="middle">78.2%</text>
+      <rect x="38" y="85.9" width="32" height="182.1" rx="4" fill="#4f46e5"/>
+      <text x="54" y="79" font-size="11" font-weight="700" fill="#4f46e5" text-anchor="middle">91.0%</text>
+      <rect x="11" y="54" width="54" height="17" rx="8.5" fill="#ecfdf5"/>
+      <text x="38" y="66" font-size="10" font-weight="700" fill="#047857" text-anchor="middle">+12.8pp</text>
+      <text x="35" y="290" font-size="12" font-weight="600" fill="#1e293b" text-anchor="middle">Recall@8</text>
+    </g>
+
+    <!-- Group 2: All-Evidence Recall@8 (61.54% -> 76.92%) -->
+    <g transform="translate(196, 0)" font-family="Inter, sans-serif">
+      <rect x="0" y="144.9" width="32" height="123.1" rx="4" fill="#cbd5e1"/>
+      <text x="16" y="138" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="middle">61.5%</text>
+      <rect x="38" y="114.2" width="32" height="153.8" rx="4" fill="#4f46e5"/>
+      <text x="54" y="107" font-size="11" font-weight="700" fill="#4f46e5" text-anchor="middle">76.9%</text>
+      <rect x="11" y="82" width="54" height="17" rx="8.5" fill="#ecfdf5"/>
+      <text x="38" y="94" font-size="10" font-weight="700" fill="#047857" text-anchor="middle">+15.4pp</text>
+      <text x="35" y="290" font-size="12" font-weight="600" fill="#1e293b" text-anchor="middle">All-Evid@8</text>
+    </g>
+
+    <!-- Group 3: nDCG@8 (53.36% -> 65.62%) -->
+    <g transform="translate(310, 0)" font-family="Inter, sans-serif">
+      <rect x="0" y="161.3" width="32" height="106.7" rx="4" fill="#cbd5e1"/>
+      <text x="16" y="154" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="middle">53.4%</text>
+      <rect x="38" y="136.8" width="32" height="131.2" rx="4" fill="#4f46e5"/>
+      <text x="54" y="130" font-size="11" font-weight="700" fill="#4f46e5" text-anchor="middle">65.6%</text>
+      <rect x="11" y="105" width="54" height="17" rx="8.5" fill="#ecfdf5"/>
+      <text x="38" y="117" font-size="10" font-weight="700" fill="#047857" text-anchor="middle">+12.3pp</text>
+      <text x="35" y="290" font-size="12" font-weight="600" fill="#1e293b" text-anchor="middle">nDCG@8</text>
+    </g>
+
+    <!-- Group 4: MRR (44.52% -> 56.25%) -->
+    <g transform="translate(424, 0)" font-family="Inter, sans-serif">
+      <rect x="0" y="179.0" width="32" height="89.0" rx="4" fill="#cbd5e1"/>
+      <text x="16" y="172" font-size="10.5" font-weight="600" fill="#64748b" text-anchor="middle">44.5%</text>
+      <rect x="38" y="155.5" width="32" height="112.5" rx="4" fill="#4f46e5"/>
+      <text x="54" y="149" font-size="11" font-weight="700" fill="#4f46e5" text-anchor="middle">56.3%</text>
+      <rect x="11" y="124" width="54" height="17" rx="8.5" fill="#ecfdf5"/>
+      <text x="38" y="136" font-size="10" font-weight="700" fill="#047857" text-anchor="middle">+11.7pp</text>
+      <text x="35" y="290" font-size="12" font-weight="600" fill="#1e293b" text-anchor="middle">MRR</text>
+    </g>
+  </g>
+
+  <!-- ================= RIGHT CARD: PER-CATEGORY RECALL@8 ================= -->
+  <g transform="translate(605, 92)" filter="url(#panelShadow)">
+    <rect x="0" y="0" width="555" height="328" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+    <text x="24" y="34" font-family="Inter, PingFang SC, sans-serif" font-size="14.5" font-weight="700" fill="#0f172a">分题型 Recall@8 突破拆解（水平对比）</text>
+
+    <!-- Horizontal bars: x=155 is 0%, width=290 is 100% (x=445) -->
+    <g font-family="Inter, PingFang SC, sans-serif">
+      <!-- Row 1: multi_fragment (44.45% -> 88.89%) -->
+      <g transform="translate(0, 62)">
+        <text x="24" y="14" font-size="12" font-weight="700" fill="#0f172a">multi_fragment</text>
+        <text x="24" y="29" font-size="10" fill="#64748b">多片段/文献综合 (6题)</text>
+        <rect x="160" y="2" width="128.9" height="12" rx="3" fill="#cbd5e1"/>
+        <text x="295" y="12" font-size="10" fill="#64748b">44.5%</text>
+        <rect x="160" y="18" width="257.8" height="14" rx="3" fill="#4f46e5"/>
+        <text x="424" y="29" font-size="11" font-weight="700" fill="#4f46e5">88.9%</text>
+        <rect x="472" y="14" width="62" height="20" rx="10" fill="#ecfdf5"/>
+        <text x="503" y="28" font-size="10.5" font-weight="700" fill="#047857" text-anchor="middle">+44.4pp</text>
+      </g>
+
+      <!-- Row 2: coreference (66.67% -> 77.78%) -->
+      <g transform="translate(0, 114)">
+        <text x="24" y="14" font-size="12" font-weight="700" fill="#0f172a">coreference</text>
+        <text x="24" y="29" font-size="10" fill="#64748b">多轮指代消解 (3题)</text>
+        <rect x="160" y="2" width="193.3" height="12" rx="3" fill="#cbd5e1"/>
+        <text x="359" y="12" font-size="10" fill="#64748b">66.7%</text>
+        <rect x="160" y="18" width="225.6" height="14" rx="3" fill="#4f46e5"/>
+        <text x="392" y="29" font-size="11" font-weight="700" fill="#4f46e5">77.8%</text>
+        <rect x="472" y="14" width="62" height="20" rx="10" fill="#ecfdf5"/>
+        <text x="503" y="28" font-size="10.5" font-weight="700" fill="#047857" text-anchor="middle">+11.1pp</text>
+      </g>
+
+      <!-- Row 3: factual (85.71% -> 90.48%) -->
+      <g transform="translate(0, 166)">
+        <text x="24" y="14" font-size="12" font-weight="700" fill="#0f172a">factual</text>
+        <text x="24" y="29" font-size="10" fill="#64748b">单点事实/跨语种 (7题)</text>
+        <rect x="160" y="2" width="248.6" height="12" rx="3" fill="#cbd5e1"/>
+        <text x="415" y="12" font-size="10" fill="#64748b">85.7%</text>
+        <rect x="160" y="18" width="262.4" height="14" rx="3" fill="#4f46e5"/>
+        <text x="429" y="29" font-size="11" font-weight="700" fill="#4f46e5">90.5%</text>
+        <rect x="472" y="14" width="62" height="20" rx="10" fill="#ecfdf5"/>
+        <text x="503" y="28" font-size="10.5" font-weight="700" fill="#047857" text-anchor="middle">+4.8pp</text>
+      </g>
+
+      <!-- Row 4: figure_visual (91.67% -> 91.67%) -->
+      <g transform="translate(0, 218)">
+        <text x="24" y="14" font-size="12" font-weight="700" fill="#0f172a">figure_visual</text>
+        <text x="24" y="29" font-size="10" fill="#64748b">图表与趋势理解 (4题)</text>
+        <rect x="160" y="2" width="265.8" height="12" rx="3" fill="#cbd5e1"/>
+        <text x="432" y="12" font-size="10" fill="#64748b">91.7%</text>
+        <rect x="160" y="18" width="265.8" height="14" rx="3" fill="#6366f1"/>
+        <text x="432" y="29" font-size="11" font-weight="700" fill="#4f46e5">91.7%</text>
+        <rect x="478" y="14" width="50" height="20" rx="10" fill="#f1f5f9"/>
+        <text x="503" y="28" font-size="10" font-weight="600" fill="#64748b" text-anchor="middle">持平</text>
+      </g>
+
+      <!-- Row 5: table_numeric (100% -> 100%) -->
+      <g transform="translate(0, 270)">
+        <text x="24" y="14" font-size="12" font-weight="700" fill="#0f172a">table_numeric</text>
+        <text x="24" y="29" font-size="10" fill="#64748b">表格精确数值 (6题)</text>
+        <rect x="160" y="2" width="290" height="12" rx="3" fill="#cbd5e1"/>
+        <rect x="160" y="18" width="290" height="14" rx="3" fill="#10b981"/>
+        <text x="456" y="29" font-size="11" font-weight="700" fill="#059669">100%</text>
+        <rect x="498" y="14" width="44" height="20" rx="10" fill="#ecfdf5"/>
+        <text x="520" y="28" font-size="10" font-weight="700" fill="#047857" text-anchor="middle">满分</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- Footer -->
+  <text x="40" y="444" font-family="Inter, PingFang SC, sans-serif" font-size="11" fill="#94a3b8">
+    数据来源：evals/reports/20261213-arxiv30-structure-baseline 与 20261213-arxiv30-structure-optimized · 离线确定性检索模式（平均耗时 36 ms）
+  </text>
+</svg>

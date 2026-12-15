@@ -75,7 +75,7 @@ export function AppliedMethodologyBadge({
         ? `已按 @ 调用方法论：${methodology.name}`
         : `已启用方法论：${methodology.name}`;
   return (
-    <div className="inline-flex items-center gap-1 text-[11px] text-accent bg-[#e9f1ee]/80 border border-accent/25 rounded-[5px] px-2 py-0.5">
+    <div className="inline-flex items-center gap-1 text-[11px] text-accent bg-accent-soft/80 border border-accent/25 rounded-[5px] px-2 py-0.5">
       <Sparkles className="w-3 h-3 shrink-0" />
       <span>{label}</span>
     </div>

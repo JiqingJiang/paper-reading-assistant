@@ -160,7 +160,7 @@ export function EditPaperModal({ paper, onClose }: EditPaperModalProps) {
             <button
               type="submit"
               disabled={mutation.isPending}
-              className="px-4 py-1.5 rounded-[6px] bg-accent hover:bg-[#1c463b] text-white text-xs font-medium disabled:opacity-50"
+              className="px-4 py-1.5 rounded-[6px] bg-accent hover:bg-accent-hover text-white text-xs font-medium disabled:opacity-50"
             >
               {mutation.isPending ? "保存中…" : "保存"}
             </button>

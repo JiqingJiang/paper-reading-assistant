@@ -47,10 +47,10 @@ export function CollectionPage() {
   }
 
   return (
-    <div className="min-h-full px-8 py-6 max-w-[1320px] mx-auto">
+    <div className="min-h-full px-8 py-7 max-w-[1340px] mx-auto">
       <header className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-[20px] font-semibold text-ink">{collection.name}</h1>
+          <h1 className="text-[24px] font-semibold tracking-tight text-ink">{collection.name}</h1>
           {collection.description && (
             <p className="text-xs text-ink-2 mt-1">{collection.description}</p>
           )}
@@ -61,7 +61,7 @@ export function CollectionPage() {
           <button
             type="button"
             onClick={() => navigate(`/chat?collection_id=${collection.id}`)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-accent hover:bg-[#1c463b] text-white text-xs font-medium"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg saas-brand-gradient hover:brightness-105 text-white text-xs font-medium shadow-btn-primary transition-all"
           >
             <MessageSquareText className="w-3.5 h-3.5" />
             <span>{zhCN.collection.askInCollection}</span>
@@ -69,7 +69,7 @@ export function CollectionPage() {
         </div>
       </header>
 
-      <div className="bg-sheet border border-rule rounded-[8px] overflow-hidden">
+      <div className="bg-sheet border border-rule/80 rounded-xl shadow-card overflow-hidden">
         {loadingPapers ? (
           <div className="p-6 text-xs text-ink-2">正在加载课题论文…</div>
         ) : papers.length === 0 ? (
@@ -79,35 +79,39 @@ export function CollectionPage() {
         ) : (
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-rule bg-paper/60 text-xs text-ink-2">
-                <th className="py-2.5 px-4 font-medium">标题</th>
-                <th className="py-2.5 px-3 font-medium w-40">作者</th>
-                <th className="py-2.5 px-3 font-medium w-16">年份</th>
-                <th className="py-2.5 px-3 font-medium w-24">页数</th>
-                <th className="py-2.5 px-4 w-20 text-right font-medium">移出</th>
+              <tr className="border-b border-rule/80 bg-paper/70 text-xs text-ink-2">
+                <th className="py-3 px-5 font-medium">标题</th>
+                <th className="py-3 px-3 font-medium w-40">作者</th>
+                <th className="py-3 px-3 font-medium w-16">年份</th>
+                <th className="py-3 px-3 font-medium w-24">页数</th>
+                <th className="py-3 px-5 w-20 text-right font-medium">移出</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-rule text-sm">
+            <tbody className="divide-y divide-rule/60 text-sm">
               {papers.map((paper) => (
-                <tr key={paper.id} className="hover:bg-paper/50">
-                  <td className="py-3 px-4">
+                <tr key={paper.id} className="group hover:bg-slate-50/90 transition-colors">
+                  <td className="py-3.5 px-5">
                     <Link
                       to={`/papers/${paper.id}`}
-                      className="font-medium text-ink hover:text-accent"
+                      className="font-medium text-ink group-hover:text-accent transition-colors"
                     >
                       {paper.title || paper.filename}
                     </Link>
                   </td>
-                  <td className="py-3 px-3 text-xs text-ink-2">
+                  <td className="py-3.5 px-3 text-xs text-ink-2">
                     {paper.authors?.length ? paper.authors.slice(0, 2).join(", ") : "—"}
                   </td>
-                  <td className="py-3 px-3 text-xs text-ink-2">{paper.year ?? "—"}</td>
-                  <td className="py-3 px-3 text-xs text-ink-2">{paper.page_count} 页</td>
-                  <td className="py-3 px-4 text-right">
+                  <td className="py-3.5 px-3 text-xs text-ink-2 tabular-nums">
+                    {paper.year ?? "—"}
+                  </td>
+                  <td className="py-3.5 px-3 text-xs text-ink-2 tabular-nums">
+                    {paper.page_count} 页
+                  </td>
+                  <td className="py-3.5 px-5 text-right">
                     <button
                       type="button"
                       onClick={() => removeMutation.mutate(paper.id)}
-                      className="p-1 text-ink-2 hover:text-unsupported"
+                      className="p-1.5 rounded-md text-ink-2 hover:text-unsupported hover:bg-red-50 transition-colors"
                       title="移出本课题"
                     >
                       <Trash2 className="w-4 h-4" />

@@ -324,4 +324,59 @@ def chunk_document(
         buf_tokens += t_cnt
 
     flush_buffer()
+
+    # Index reference entries in compact grouped chunks so multi-fragment queries
+    # combining body sections + bibliography can retrieve cited papers accurately.
+    ref_blocks = sorted(
+        [
+            b
+            for b in doc.blocks
+            if b.order >= 0 and b.type == BlockType.REFERENCE_ITEM and b.text.strip()
+        ],
+        key=lambda b: b.order,
+    )
+    if ref_blocks:
+        r_buf: list[Block] = []
+        r_tokens = 0
+
+        def flush_refs() -> None:
+            nonlocal seq, r_buf, r_tokens
+            if not r_buf:
+                return
+            r_text = "\n".join(b.text.strip() for b in r_buf if b.text.strip())
+            if r_text:
+                r_spans = [sp for b in r_buf for sp in b.spans]
+                r_pages = [sp.page for sp in r_spans] or [0]
+                chunks.append(
+                    Chunk(
+                        id=f"{doc.paper_id}:c{seq}",
+                        paper_id=doc.paper_id,
+                        seq=seq,
+                        kind="text",
+                        block_ids=[b.id for b in r_buf],
+                        spans=r_spans,
+                        section_path=["References"],
+                        text=r_text,
+                        embed_text=_make_embed_text(
+                            short_title, ["References"], r_text, include_context_header
+                        ),
+                        token_count=count_tokens(r_text),
+                        lang=r_buf[0].lang,
+                        page_start=min(r_pages),
+                        page_end=max(r_pages),
+                        index_version=index_version,
+                    )
+                )
+                seq += 1
+            r_buf = []
+            r_tokens = 0
+
+        for rb in ref_blocks:
+            rt = count_tokens(rb.text)
+            if r_buf and r_tokens + rt > 320:
+                flush_refs()
+            r_buf.append(rb)
+            r_tokens += rt
+        flush_refs()
+
     return chunks

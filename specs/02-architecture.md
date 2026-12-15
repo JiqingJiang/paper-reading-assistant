@@ -1,6 +1,6 @@
 # 02 · 系统架构（Architecture）
 
-> 状态：v0.1 · 技术选型的理由见 `docs/decisions/ADR-*`。
+> 状态：v0.2 · 已同步 LiteLLM 多供应商调度、精读方法论、官方 RAGAS 评测与全链路 Trace 监控等迭代改动。
 
 ## 1. 技术栈总表
 
@@ -14,15 +14,15 @@
 | 向量库 | **Qdrant**：开发态用本地嵌入模式（`path=`，零服务），部署态用 Docker 服务 | 同时存稠密向量与稀疏向量，支持混合检索（ADR-0004） |
 | 关系库 | SQLAlchemy 2.0 + Alembic；开发态 **SQLite（WAL）**，部署态 **PostgreSQL 16** | 同一套迁移脚本 |
 | 后台任务 | 自研轻量 **DB 任务队列** + 独立 worker 进程 | 不引入 Celery/Redis，降低学生部署门槛（ADR-0005） |
-| LLM | OpenAI 兼容接口：默认 DeepSeek / 通义千问（DashScope 兼容模式），可切 Ollama 本地模型 | 全部通过配置切换 |
-| Embedding | **BAAI/bge-m3**（多语言，中英跨语言检索；可同时输出稀疏向量） | 本地推理或 OpenAI 兼容 API（如 SiliconFlow）二选一 |
-| Rerank | **BAAI/bge-reranker-v2-m3** | 本地或 API 二选一 |
+| LLM | **LiteLLM** 统一多供应商路由（支持 OpenAI / Anthropic / DeepSeek / 智谱 / 通义千问 / Ollama / 自定义兼容接口） | 设置页支持多供应商配置，单次对话可动态切换模型与思考深度 |
+| Embedding | **BAAI/bge-m3**（多语言，中英跨语言检索；带批次去重缓存与 LRU 查询缓存） | 本地推理或 OpenAI 兼容 API（如 SiliconFlow）二选一 |
+| Rerank | **BAAI/bge-reranker-v2-m3**（带重排结果 LRU 缓存） | 本地或 API 二选一 |
 | 前端 | React 18 + TypeScript + Vite + Tailwind CSS + Radix UI（shadcn/ui 组件） + TanStack Query + Zustand | |
-| PDF 阅读器 | pdf.js（`react-pdf` 封装）+ 自绘高亮叠加层 | |
+| PDF 阅读器 | pdf.js（`react-pdf` 封装）+ 自绘高亮叠加层 + 引用图表内嵌预览 | |
 | 富文本渲染 | react-markdown + KaTeX（公式）+ 表格组件 | |
 | 文档导出 | python-docx（Word）、自研参考文献格式化（GB/T 7714 / APA） | |
-| 评测 | 自研评测运行器 + RAGAS（部分指标）+ LLM-as-Judge（带人工校准） | 见 09 |
-| 可观测性 | 结构化日志（structlog）+ 每次问答的完整链路记录（存 DB）；可选 Langfuse | |
+| 评测 | 自研评测运行器 + 官方 **ragas**（Faithfulness / Relevancy / Context Precision & Recall）+ 开源 `arxiv_bench30` 基准 | 见 09 |
+| 可观测性 | 结构化日志（structlog）+ 全链路 Trace（各阶段瀑布耗时、四路召回分、思考轨迹、一键转坏例） | 见 05 / 09 |
 | 部署 | Docker Compose：nginx + api + worker + postgres + qdrant | 见 10 |
 
 ## 2. 逻辑架构与分层
@@ -73,7 +73,7 @@ flowchart TB
 
 | 进程 | 职责 | 开发态启动 | 部署态 |
 |---|---|---|---|
-| `api` | HTTP/SSE 接口、鉴权、问答（在线链路） | `uv run uvicorn app.main:app --reload` | gunicorn + uvicorn workers（2–4 个） |
+| `api` | HTTP/SSE 接口、鉴权、问答（在线链路） | `uv run uvicorn app.main:app --reload --reload-dir app`（限定监听 `app/` 避免数据写入误重启） | gunicorn + uvicorn workers（2–4 个） |
 | `worker` | 消费任务：解析、索引、速读卡生成、评测运行 | 默认 `APP_EMBEDDED_WORKER=true`（见下注）；独立进程：`uv run python -m app.workers.main` | 1 个容器；解析并发数可配置（默认 1，GPU 时可 2） |
 | `frontend` | 页面 | `npm run dev`（Vite 代理 `/api`） | 构建为静态文件，由 nginx 托管 |
 | `qdrant` | 向量库 | 嵌入模式（无需进程） | 容器 |
@@ -91,36 +91,32 @@ flowchart TB
 04-paper-reading-assistant/
 ├── AGENTS.md
 ├── README.md
-├── specs/                      # 规格（单一事实源）
-├── docs/
-│   ├── decisions/              # ADR
-│   ├── devlog/                 # 开发留痕
-│   └── tracks/                 # 求职/科研包装
+├── specs/                      # 规格（单一事实源，与当前代码实现保持同步）
 ├── backend/
 │   ├── pyproject.toml
 │   ├── alembic/
 │   ├── app/
 │   │   ├── main.py             # FastAPI 入口
 │   │   ├── config.py           # pydantic-settings，读取 .env
-│   │   ├── domain/             # 领域模型：ParsedDocument, Block, Chunk, Citation, Answer...
+│   │   ├── domain/             # 领域模型：ParsedDocument, Block, Chunk, Citation, LlmProvider, Methodology...
 │   │   ├── db/                 # ORM 模型、session、repository
-│   │   ├── api/routers/        # auth, papers, collections, chat, workflows, notes, evals, admin
-│   │   ├── services/           # 应用服务（编排各能力层，处理事务与权限）
+│   │   ├── api/routers/        # auth, papers, collections, chat, llm_providers, methodologies, workflows, notes, admin_evals
+│   │   ├── services/           # 应用服务（含 llm_provider_service, methodology_service, chat_service, admin_service）
 │   │   ├── parsing/            # 解析编排、后处理（阅读顺序修正、跨页合并、元数据抽取）
-│   │   ├── indexing/           # 切块策略、索引写入
-│   │   ├── retrieval/          # 查询改写、混合检索、重排、上下文组装
-│   │   ├── agent/              # LangGraph 状态图、自适应路由、6 个学术工具、自反思与护栏
-│   │   ├── answering/          # 提示词、带引用生成、引用解析、引用核验、拒答
-│   │   ├── workflows/          # 对比表、综述、速读卡、导出、参考文献格式化
-│   │   ├── evals/              # 评测数据加载、运行器、指标、报告
+│   │   ├── indexing/           # 结构化切块（含参考文献分块）、批量索引写入
+│   │   ├── retrieval/          # 合并查询改写与跨语种扩展、并发混合检索、缓存重排、批量邻接扩展
+│   │   ├── agent/              # LangGraph 状态图、多片段意图路由与子问题拆解、6 个学术工具、自反思与护栏
+│   │   ├── answering/          # 上下文窗口与会话记忆管理、带引用生成、引用解析、核验、拒答
+│   │   ├── workflows/          # 速读卡、对比表、综述、导出、参考文献格式化
+│   │   ├── evals/              # 评测数据加载、运行器、官方 ragas 适配（ragas_eval.py）、指标与报告
 │   │   ├── adapters/
 │   │   │   ├── parsers/        # mineru_local.py, mineru_cloud.py, pymupdf_baseline.py, docling.py
-│   │   │   ├── llm/            # OpenAI 兼容客户端封装、token 计量
-│   │   │   ├── embedding/      # 本地 / API
+│   │   │   ├── llm/            # LiteLLM 多供应商客户端封装、思考深度控制、token 计量
+│   │   │   ├── embedding/      # 本地 / API + 中英学术同义词扩展
 │   │   │   ├── rerank/         # 本地 / API
 │   │   │   ├── vectorstore/    # Qdrant 封装（LlamaIndex QdrantVectorStore）
 │   │   │   └── storage/        # 本地文件存储（预留 S3 接口）
-│   │   ├── workers/            # 任务队列与 worker 主循环
+│   │   ├── workers/            # 任务队列与 worker 主循环（含失败状态同步与异常回滚）
 │   │   └── prompts/            # 所有提示词模板（.md / .jinja），禁止散落在代码里
 │   └── tests/
 │       ├── unit/
@@ -131,8 +127,8 @@ flowchart TB
 │   ├── package.json
 │   └── src/
 │       ├── app/                # 路由与布局
-│       ├── pages/              # Library, Reader, Chat, Compare, Review, Notes, Evals, Admin, Login
-│       ├── components/         # PdfViewer, HighlightLayer, CitationChip, ParsedView, ...
+│       ├── pages/              # Library, Collection, Reader, Chat, Methodologies, Notes, Evals, Settings, Login
+│       ├── components/         # PdfPageCanvas, ModelSelector, CitationMediaStrip, MethodologyBar, PaperNotesPanel, SessionMemoryModal...
 │       ├── api/                # 类型安全的请求封装（由 OpenAPI 生成类型）
 │       ├── stores/
 │       └── styles/             # 设计令牌（tokens.css）

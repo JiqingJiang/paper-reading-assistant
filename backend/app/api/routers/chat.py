@@ -48,6 +48,15 @@ def update_session(
     return chat_service.update_session(current_user.id, session_id, req)
 
 
+@router.post("/sessions/{session_id}/memory/refresh", response_model=ChatSessionPublic)
+def refresh_session_memory(
+    session_id: str,
+    current_user: UserPublic = Depends(get_current_user),
+    chat_service: ChatService = Depends(get_chat_service),
+) -> ChatSessionPublic:
+    return chat_service.refresh_session_memory(current_user.id, session_id)
+
+
 @router.delete("/sessions/{session_id}", status_code=204)
 def delete_session(
     session_id: str,

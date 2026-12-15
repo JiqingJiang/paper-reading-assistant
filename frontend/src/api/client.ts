@@ -90,6 +90,12 @@ export interface LLMProviderTestResponse {
   latency_ms?: number | null;
 }
 
+export interface LLMProviderDiscoverModelsResponse {
+  ok: boolean;
+  models: string[];
+  message: string;
+}
+
 export class ApiClientError extends Error {
   code: string;
   status: number;
@@ -125,17 +131,27 @@ let refreshPromise: Promise<string | null> | null = null;
 async function refreshAccessToken(): Promise<string | null> {
   if (!refreshPromise) {
     refreshPromise = (async () => {
-      const res = await fetch("/api/auth/refresh", {
-        method: "POST",
-        credentials: "include",
-      });
-      if (!res.ok) {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 4500);
+      try {
+        const res = await fetch("/api/auth/refresh", {
+          method: "POST",
+          credentials: "include",
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          useAuthStore.getState().clearSession();
+          return null;
+        }
+        const data: AuthTokenResponse = await res.json();
+        useAuthStore.getState().setSession(data.access_token, data.user);
+        return data.access_token;
+      } catch {
         useAuthStore.getState().clearSession();
         return null;
+      } finally {
+        window.clearTimeout(timer);
       }
-      const data: AuthTokenResponse = await res.json();
-      useAuthStore.getState().setSession(data.access_token, data.user);
-      return data.access_token;
     })().finally(() => {
       refreshPromise = null;
     });
@@ -277,7 +293,7 @@ export const api = {
   listChatSessions: () => apiRequest<ChatSessionPublic[]>("/chat/sessions"),
   createChatSession: (payload: {
     title?: string;
-    scope_type: "paper" | "collection" | "custom" | "library";
+    scope_type: "paper" | "collection" | "custom" | "library" | "notes";
     scope_ids: string[];
     settings?: Record<string, unknown>;
   }) =>
@@ -289,6 +305,10 @@ export const api = {
     apiRequest<ChatSessionPublic>(`/chat/sessions/${sessionId}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
+    }),
+  refreshSessionMemory: (sessionId: string) =>
+    apiRequest<ChatSessionPublic>(`/chat/sessions/${sessionId}/memory/refresh`, {
+      method: "POST",
     }),
   deleteChatSession: (sessionId: string) =>
     apiRequest<void>(`/chat/sessions/${sessionId}`, { method: "DELETE" }),
@@ -429,6 +449,21 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ model: model || null }),
     }),
+  discoverLlmModels: (payload: {
+    provider_type: string;
+    base_url: string;
+    api_key?: string;
+    provider_id?: string | null;
+  }) =>
+    apiRequest<LLMProviderDiscoverModelsResponse>("/llm-providers/discover-models", {
+      method: "POST",
+      body: JSON.stringify({
+        provider_type: payload.provider_type,
+        base_url: payload.base_url,
+        api_key: payload.api_key ?? "",
+        provider_id: payload.provider_id ?? null,
+      }),
+    }),
   streamChatMessage: async (
     sessionId: string,
     payload: {
@@ -441,6 +476,8 @@ export const api = {
       provider_id?: string;
       model?: string;
       thinking_depth?: ThinkingDepth;
+      note_ids?: string[];
+      note_draft_override?: string;
     },
     onEvent: (event: string, data: Record<string, unknown>) => void
   ): Promise<void> => {

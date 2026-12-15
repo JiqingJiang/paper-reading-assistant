@@ -162,13 +162,14 @@ export function ModelSelector({
             ? `当前模型：${active.provider.name} / ${active.model}（点击切换）`
             : "点击选择模型供应商"
         }
-        className={`inline-flex items-center gap-1 rounded-[5px] border border-rule bg-paper/70 hover:border-accent/50 hover:text-accent text-ink-2 transition-colors disabled:opacity-40 ${
-          compact ? "px-1.5 py-0.5 text-[11px] max-w-[136px]" : "px-2 py-1 text-xs max-w-[180px]"
+        className={`inline-flex items-center gap-1.5 rounded-md border border-rule bg-sheet hover:border-accent/50 hover:text-accent text-ink whitespace-nowrap shrink-0 transition-colors disabled:opacity-40 ${
+          compact ? "px-2 py-1 text-[11px] max-w-[148px]" : "px-2.5 py-1 text-xs max-w-[188px]"
         }`}
       >
-        <Cpu className={compact ? "w-3 h-3 shrink-0" : "w-3.5 h-3.5 shrink-0"} />
-        <span className="truncate font-mono">{active.model}</span>
-        <ChevronDown className="w-3 h-3 shrink-0 opacity-70" />
+        <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" />
+        <Cpu className={compact ? "w-3 h-3 shrink-0 text-ink-2" : "w-3.5 h-3.5 shrink-0 text-ink-2"} />
+        <span className="truncate font-mono font-medium">{active.model}</span>
+        <ChevronDown className="w-3 h-3 shrink-0 opacity-60" />
       </button>
 
       {open && (
@@ -207,7 +208,7 @@ export function ModelSelector({
                   <div className="px-3 py-0.5 flex items-center justify-between text-[11px] text-ink-2">
                     <span className="font-medium truncate">{p.name}</span>
                     {p.is_default && (
-                      <span className="px-1.5 py-0.2 rounded bg-[#e9f1ee] text-accent text-[10px] shrink-0">
+                      <span className="px-1.5 py-0.2 rounded bg-accent-soft text-accent text-[10px] shrink-0">
                         默认
                       </span>
                     )}
@@ -223,7 +224,7 @@ export function ModelSelector({
                           setOpen(false);
                         }}
                         className={`w-full px-3 py-1.5 text-left flex items-center justify-between gap-2 hover:bg-paper transition-colors ${
-                          isSelected ? "bg-[#e9f1ee]/80 text-accent font-medium" : "text-ink"
+                          isSelected ? "bg-accent-soft/80 text-accent font-medium" : "text-ink"
                         }`}
                       >
                         <span className="truncate font-mono text-[11px]">{m}</span>
@@ -280,15 +281,15 @@ export function ThinkingDepthSelector({
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
         title={`思考深度：${current.label}（${current.hint}）`}
-        className={`inline-flex items-center gap-1 rounded-[5px] border transition-colors disabled:opacity-40 ${
+        className={`inline-flex items-center gap-1 rounded-md border whitespace-nowrap shrink-0 transition-colors disabled:opacity-40 ${
           isActive
-            ? "border-accent/40 bg-[#e9f1ee] text-accent font-medium"
-            : "border-rule bg-paper/70 text-ink-2 hover:border-accent/50 hover:text-accent"
-        } ${compact ? "px-1.5 py-0.5 text-[11px]" : "px-2 py-1 text-xs"}`}
+            ? "border-accent/40 bg-accent-soft text-accent font-medium"
+            : "border-rule bg-sheet text-ink-2 hover:border-accent/50 hover:text-accent"
+        } ${compact ? "px-2 py-1 text-[11px]" : "px-2.5 py-1 text-xs"}`}
       >
         <Brain className={compact ? "w-3 h-3 shrink-0" : "w-3.5 h-3.5 shrink-0"} />
-        <span>思考:{current.shortLabel}</span>
-        <ChevronDown className="w-3 h-3 shrink-0 opacity-70" />
+        <span>思考·{current.shortLabel}</span>
+        <ChevronDown className="w-3 h-3 shrink-0 opacity-60" />
       </button>
 
       {open && (
@@ -312,7 +313,7 @@ export function ThinkingDepthSelector({
                     setOpen(false);
                   }}
                   className={`w-full px-3 py-1.5 text-left flex items-start justify-between gap-2 hover:bg-paper transition-colors ${
-                    selected ? "bg-[#e9f1ee]/80 text-accent" : "text-ink"
+                    selected ? "bg-accent-soft/80 text-accent" : "text-ink"
                   }`}
                 >
                   <div className="min-w-0">

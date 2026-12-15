@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
   CheckCircle2,
   Cpu,
+  Loader2,
   Pencil,
   PlugZap,
   Plus,
+  RefreshCw,
   Star,
   Trash2,
   X,
@@ -152,6 +154,13 @@ export function SettingsPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [testResults, setTestResults] = useState<Record<string, LLMProviderTestResponse>>({});
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [discoveredModels, setDiscoveredModels] = useState<string[]>([]);
+  const [discovering, setDiscovering] = useState(false);
+  const [discoverStatus, setDiscoverStatus] = useState<{ ok: boolean; message: string } | null>(
+    null
+  );
+  const [modelSearch, setModelSearch] = useState("");
+  const lastAutoDiscoverKeyRef = useRef<string>("");
 
   const { data: providers = [], isLoading: loadingProviders } = useQuery({
     queryKey: ["llm-providers"],
@@ -245,9 +254,80 @@ export function SettingsPage() {
     }
   };
 
+  const runDiscoverModels = useCallback(
+    async (target: {
+      providerType: string;
+      baseUrl: string;
+      apiKey: string;
+      providerId: string | null;
+      autoApply: boolean;
+    }) => {
+      setDiscovering(true);
+      setDiscoverStatus(null);
+      try {
+        const res = await api.discoverLlmModels({
+          provider_type: target.providerType,
+          base_url: target.baseUrl,
+          api_key: target.apiKey,
+          provider_id: target.providerId,
+        });
+        setDiscoverStatus({ ok: res.ok, message: res.message });
+        if (res.ok && res.models.length > 0) {
+          setDiscoveredModels(res.models);
+          if (target.autoApply) {
+            const autoSelected = res.models.length <= 12 ? res.models : res.models.slice(0, 8);
+            setForm((prev) => {
+              const nextDefault = autoSelected.includes(prev.defaultModel)
+                ? prev.defaultModel
+                : (autoSelected[0] ?? "");
+              return {
+                ...prev,
+                modelsText: autoSelected.join(", "),
+                defaultModel: nextDefault,
+              };
+            });
+          }
+        }
+      } catch (err) {
+        setDiscoverStatus({
+          ok: false,
+          message: err instanceof Error ? err.message : "自动获取模型列表失败",
+        });
+      } finally {
+        setDiscovering(false);
+      }
+    },
+    []
+  );
+
+  // Auto-fetch available models shortly after entering a valid Base URL + API Key
+  useEffect(() => {
+    if (!showForm) return;
+    const url = form.baseUrl.trim();
+    const key = form.apiKey.trim();
+    if (!/^https?:\/\/.+/i.test(url) || key.length < 8) return;
+    const signature = `${form.providerType}|${url}|${key}`;
+    if (lastAutoDiscoverKeyRef.current === signature) return;
+    const timer = window.setTimeout(() => {
+      lastAutoDiscoverKeyRef.current = signature;
+      runDiscoverModels({
+        providerType: form.providerType,
+        baseUrl: url,
+        apiKey: key,
+        providerId: form.id,
+        autoApply: !form.id,
+      });
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [showForm, form.providerType, form.baseUrl, form.apiKey, form.id, runDiscoverModels]);
+
   const openCreateForm = (preset: ProviderPreset = PROVIDER_PRESETS[0]) => {
     setForm(emptyForm(preset));
     setFormError(null);
+    setDiscoveredModels([]);
+    setDiscoverStatus(null);
+    setModelSearch("");
+    lastAutoDiscoverKeyRef.current = "";
     setShowForm(true);
   };
 
@@ -264,11 +344,29 @@ export function SettingsPage() {
       isDefault: p.is_default,
     });
     setFormError(null);
+    setDiscoveredModels([]);
+    setDiscoverStatus(null);
+    setModelSearch("");
+    lastAutoDiscoverKeyRef.current = "";
     setShowForm(true);
   };
 
   const parsedFormModels = parseModels(form.modelsText);
   const activePreset = PROVIDER_PRESETS.find((x) => x.type === form.providerType);
+
+  const toggleDiscoveredModel = (modelId: string) => {
+    setForm((prev) => {
+      const current = parseModels(prev.modelsText);
+      const exists = current.includes(modelId);
+      const next = exists ? current.filter((m) => m !== modelId) : [...current, modelId];
+      const nextDefault = next.includes(prev.defaultModel) ? prev.defaultModel : (next[0] ?? "");
+      return { ...prev, modelsText: next.join(", "), defaultModel: nextDefault };
+    });
+  };
+
+  const filteredDiscovered = modelSearch.trim()
+    ? discoveredModels.filter((m) => m.toLowerCase().includes(modelSearch.trim().toLowerCase()))
+    : discoveredModels;
 
   return (
     <div className="p-8 max-w-4xl mx-auto space-y-6">
@@ -282,7 +380,7 @@ export function SettingsPage() {
         <button
           type="button"
           onClick={() => openCreateForm()}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[6px] bg-accent hover:bg-[#1c463b] text-white text-xs font-medium shrink-0"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[6px] bg-accent hover:bg-accent-hover text-white text-xs font-medium shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>新增模型供应商</span>
@@ -331,7 +429,7 @@ export function SettingsPage() {
                     }
                     className={`px-2.5 py-1 rounded-[6px] border text-xs transition-colors ${
                       form.providerType === preset.type
-                        ? "border-accent bg-[#e9f1ee] text-accent font-medium"
+                        ? "border-accent bg-accent-soft text-accent font-medium"
                         : "border-rule bg-paper/60 text-ink-2 hover:text-ink"
                     }`}
                   >
@@ -361,20 +459,114 @@ export function SettingsPage() {
                 className="w-full px-3 py-1.5 border border-rule rounded-[6px] bg-paper/40 text-ink font-mono"
               />
             </label>
+            <div className="space-y-1 md:col-span-2">
+              <span className="text-ink-2">
+                API Key{form.id ? "（留空则保持已保存的 Key 不变）" : "（填入后将自动获取可用模型列表）"}
+              </span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="password"
+                  value={form.apiKey}
+                  onChange={(e) => setForm((f) => ({ ...f, apiKey: e.target.value }))}
+                  placeholder={activePreset?.keyHint || "sk-..."}
+                  className="flex-1 px-3 py-1.5 border border-rule rounded-[6px] bg-paper/40 text-ink font-mono"
+                />
+                <button
+                  type="button"
+                  disabled={discovering || !/^https?:\/\/.+/i.test(form.baseUrl.trim())}
+                  onClick={() =>
+                    runDiscoverModels({
+                      providerType: form.providerType,
+                      baseUrl: form.baseUrl.trim(),
+                      apiKey: form.apiKey.trim(),
+                      providerId: form.id,
+                      autoApply: true,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] border border-accent/40 bg-accent-soft text-accent hover:bg-accent-soft-hover text-xs font-medium whitespace-nowrap shrink-0 disabled:opacity-40"
+                  title="调用供应商 /models 接口自动拉取当前 API Key 可用的模型列表"
+                >
+                  {discovering ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>{discovering ? "获取中…" : "获取模型列表"}</span>
+                </button>
+              </div>
+              {discoverStatus && (
+                <p
+                  className={`text-[11px] ${
+                    discoverStatus.ok ? "text-accent" : "text-ink-2"
+                  }`}
+                >
+                  {discoverStatus.message}
+                </p>
+              )}
+            </div>
+
+            {discoveredModels.length > 0 && (
+              <div className="md:col-span-2 p-3 rounded-[8px] border border-rule bg-paper/40 space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[11px] font-medium text-ink">
+                    已拉取到 {discoveredModels.length} 个模型（勾选需要启用的模型，当前已选 {parsedFormModels.length} 个）
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      value={modelSearch}
+                      onChange={(e) => setModelSearch(e.target.value)}
+                      placeholder="筛选模型…"
+                      className="px-2 py-0.5 text-[11px] border border-rule rounded-[5px] bg-sheet text-ink w-36"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          modelsText: filteredDiscovered.join(", "),
+                          defaultModel: filteredDiscovered[0] ?? prev.defaultModel,
+                        }))
+                      }
+                      className="px-2 py-0.5 rounded-[5px] border border-rule bg-sheet text-[11px] text-ink-2 hover:text-accent whitespace-nowrap"
+                    >
+                      全选
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForm((prev) => ({ ...prev, modelsText: "", defaultModel: "" }))}
+                      className="px-2 py-0.5 rounded-[5px] border border-rule bg-sheet text-[11px] text-ink-2 hover:text-ink whitespace-nowrap"
+                    >
+                      清空
+                    </button>
+                  </div>
+                </div>
+                <div className="max-h-40 overflow-y-auto flex flex-wrap gap-1.5 pt-0.5">
+                  {filteredDiscovered.map((m) => {
+                    const selected = parsedFormModels.includes(m);
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => toggleDiscoveredModel(m)}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-[5px] border font-mono text-[11px] transition-colors ${
+                          selected
+                            ? "border-accent bg-accent-soft text-accent font-medium"
+                            : "border-rule bg-sheet text-ink-2 hover:text-ink hover:border-slate-300"
+                        }`}
+                      >
+                        {selected && <Check className="w-3 h-3 shrink-0" />}
+                        <span>{m}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <label className="space-y-1 md:col-span-2">
               <span className="text-ink-2">
-                API Key{form.id ? "（留空则保持已保存的 Key 不变）" : ""}
+                已启用模型列表（自动勾选同步于此，也可手动增删，逗号或换行分隔）
               </span>
-              <input
-                type="password"
-                value={form.apiKey}
-                onChange={(e) => setForm((f) => ({ ...f, apiKey: e.target.value }))}
-                placeholder={activePreset?.keyHint || "sk-..."}
-                className="w-full px-3 py-1.5 border border-rule rounded-[6px] bg-paper/40 text-ink font-mono"
-              />
-            </label>
-            <label className="space-y-1 md:col-span-2">
-              <span className="text-ink-2">可用模型列表（逗号或换行分隔，可在对话中自由切换）</span>
               <textarea
                 rows={2}
                 value={form.modelsText}
@@ -434,7 +626,7 @@ export function SettingsPage() {
               type="button"
               disabled={saveProvider.isPending}
               onClick={() => saveProvider.mutate()}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-[6px] bg-accent hover:bg-[#1c463b] text-white text-xs font-medium disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-[6px] bg-accent hover:bg-accent-hover text-white text-xs font-medium disabled:opacity-40"
             >
               <Check className="w-3.5 h-3.5" />
               <span>{saveProvider.isPending ? "保存中…" : "保存供应商"}</span>
@@ -488,7 +680,7 @@ export function SettingsPage() {
                         <Cpu className="w-4 h-4 text-accent shrink-0" />
                         <span className="text-sm font-semibold text-ink">{p.name}</span>
                         {p.is_default && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[#e9f1ee] text-accent text-[11px] font-medium">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-accent-soft text-accent text-[11px] font-medium">
                             <Star className="w-3 h-3 fill-current" />
                             默认
                           </span>
@@ -557,7 +749,7 @@ export function SettingsPage() {
                         key={m}
                         className={`px-2 py-0.5 rounded-[4px] font-mono text-[11px] border ${
                           m === p.default_model
-                            ? "border-accent/40 bg-[#e9f1ee]/70 text-accent font-medium"
+                            ? "border-accent/40 bg-accent-soft/70 text-accent font-medium"
                             : "border-rule bg-paper/50 text-ink-2"
                         }`}
                       >
@@ -571,7 +763,7 @@ export function SettingsPage() {
                     <div
                       className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-[6px] border ${
                         testRes.ok
-                          ? "border-accent/30 bg-[#e9f1ee]/60 text-accent"
+                          ? "border-accent/30 bg-accent-soft/60 text-accent"
                           : "border-unsupported/30 bg-unsupported/5 text-unsupported"
                       }`}
                     >

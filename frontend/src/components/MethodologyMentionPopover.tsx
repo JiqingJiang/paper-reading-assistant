@@ -79,7 +79,7 @@ export function MethodologyMentionPopover({
                   onSelect(m);
                 }}
                 className={`w-full text-left px-3 py-1.5 flex items-start justify-between gap-2 transition-colors ${
-                  highlighted ? "bg-[#e9f1ee] text-accent" : "text-ink hover:bg-paper"
+                  highlighted ? "bg-accent-soft text-accent" : "text-ink hover:bg-paper"
                 }`}
               >
                 <div className="min-w-0">

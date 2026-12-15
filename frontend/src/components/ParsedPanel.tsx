@@ -135,7 +135,7 @@ export function ParsedPanel({
               onClick={() => onLocateBlock(blk)}
               className={`p-3 rounded-[6px] border cursor-pointer transition-colors ${
                 isSelected
-                  ? "border-accent bg-[#e9f1ee]/50"
+                  ? "border-accent bg-accent-soft/50"
                   : "border-rule bg-sheet hover:border-accent/50"
               }`}
             >
@@ -151,7 +151,7 @@ export function ParsedPanel({
                         e.stopPropagation();
                         onCiteBlock(blk);
                       }}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] border border-accent/25 bg-[#e9f1ee]/70 text-accent hover:bg-[#e9f1ee] font-medium"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] border border-accent/25 bg-accent-soft/70 text-accent hover:bg-accent-soft font-medium"
                       title="引用该图/表向 AI 提问"
                     >
                       <MessageSquarePlus className="w-3 h-3" />
@@ -168,7 +168,7 @@ export function ParsedPanel({
                       disabled={savedBlockIds[blk.id]}
                       className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] border font-medium ${
                         savedBlockIds[blk.id]
-                          ? "border-accent/30 bg-[#e9f1ee] text-accent"
+                          ? "border-accent/30 bg-accent-soft text-accent"
                           : "border-rule bg-paper/60 text-ink-2 hover:text-accent hover:border-accent/30"
                       }`}
                       title="将该图/表连同 PDF 页码锚点存为笔记"
@@ -188,7 +188,7 @@ export function ParsedPanel({
                         e.stopPropagation();
                         onExplainBlock(blk);
                       }}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] border border-accent/25 bg-[#e9f1ee]/70 text-accent hover:bg-[#e9f1ee] font-medium"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] border border-accent/25 bg-accent-soft/70 text-accent hover:bg-accent-soft font-medium"
                       title="按 5 步讲人话方法论拆解该块内容"
                     >
                       <Lightbulb className="w-3 h-3" />

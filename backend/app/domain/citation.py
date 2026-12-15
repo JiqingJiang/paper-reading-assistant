@@ -46,7 +46,7 @@ class SentenceVerdict(BaseModel):
 
 class ChatSessionCreateRequest(BaseModel):
     title: str = Field(default="新对话", max_length=255)
-    scope_type: Literal["paper", "collection", "custom", "library"] = "paper"
+    scope_type: Literal["paper", "collection", "custom", "library", "notes"] = "paper"
     scope_ids: list[str] = Field(default_factory=list)
     settings: dict[str, Any] = Field(default_factory=dict)
 
@@ -79,6 +79,8 @@ class ChatMessageCreateRequest(BaseModel):
     provider_id: str | None = None
     model: str | None = None
     thinking_depth: Literal["off", "low", "medium", "high"] = "off"
+    note_ids: list[str] | None = None
+    note_draft_override: str | None = Field(default=None, max_length=24000)
 
 
 class ChatMessagePublic(BaseModel):

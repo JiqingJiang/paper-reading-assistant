@@ -1,4 +1,4 @@
-# AGENTS.md — PaperLens（学术文献研读助手）AI 研发宪法
+# AGENTS.md — PaperLens（学术文献研读助手）AI 研发规范
 
 本项目采用 **SDD（Spec-Driven Development，规范驱动开发）**。所有参与本项目的 AI 编码助手（Antigravity / Claude Code / Codex / Cursor 等）**必须严格遵守本文件**。默认使用中文汇报，技术术语保留英文。
 
@@ -6,57 +6,55 @@
 
 ## 1. 单一事实源（Source of Truth）
 
-1. `specs/01` ～ `specs/12` 是本项目的唯一开发依据。**禁止凭猜测增删功能、更换技术栈或偏离接口契约。**
-2. 任何需求、数据结构、接口、提示词或评测阈值的变更，必须**先更新对应 `specs/` 或新增 `docs/decisions/ADR-*.md`**，经人类确认后再修改代码。
+1. `specs/01` ～ `specs/12` 与 `docs/` 技术文档中心是本项目的核心开发依据。**禁止凭猜测增删核心契约、破坏分层边界或偏离接口定义。**
+2. 任何需求、数据结构、接口、提示词或评测阈值的实质性变更，必须**先同步更新对应 `specs/` 与 `docs/` 文档**，确保代码与文档始终一致。
 3. 每次开始工作前，必读：
    - 本文件 `AGENTS.md`
-   - `specs/11-milestones-and-acceptance.md`（确认当前里程碑与 DoD）
-   - 当前任务涉及的 `specs/` 与 `docs/decisions/`
-   - `docs/devlog/` 中最近 1 篇日志（了解上次停在哪里）
+   - `docs/README.md` 及当前任务对应的技术文档（`docs/architecture.md`、`docs/rag-and-agent.md`、`docs/evaluation-and-observability.md`、`docs/development-and-deployment.md`）
+   - 当前任务涉及的 `specs/01` ～ `specs/12` 对应章节
 
 ---
 
-## 2. SDD 开发与验收流程
+## 2. 开发与验证流程
 
-### 阶段一：编码前先对齐实现计划
-在进入任何里程碑或非琐碎任务编码前，**先阅读相关 `specs/` 并给出简明的实现计划**（≤ 1 页），包含：
-- 目标里程碑 / FR 编号与对应 spec 章节；
-- 计划新建/修改的文件清单；
-- 本次会编写的测试与验收命令；
-- 发现的任何 spec 模糊点或外部依赖版本差异（如 MinerU/LlamaIndex 当期 API）。
+### 阶段一：编码前对齐实现计划
+在进入任何非琐碎任务编码前，先阅读相关 `specs/`、`docs/` 与受影响代码，并给出简明实现计划（≤ 1 页），包含：
+- 目标功能 / 需求编号与对应文档章节；
+- 计划新建或修改的文件清单；
+- 计划运行的测试与评测验证命令；
+- 发现的文档与代码差异或外部依赖版本注意事项。
 
-确认计划无误后再开始编写业务代码。
+### 阶段二：实测验证后再宣告完成
+每个功能切片完成后，**必须附带真实运行验证结果**，包含：
+- 后端：`uv run ruff check app tests`、`LLM_API_KEY="" uv run pytest -q`（含 `tests/test_architecture_rules.py` 5 条架构门禁）；
+- 前端：`npm run typecheck`、`npm run lint`、`npm run test`、`npm run build`；
+- 检索/解析/提示词/Agent 改动：附 `smoke20 --gate` 或 `arxiv_bench30` 实测对比结果。
 
-### 阶段二：实测验证后再完成与打 Tag
-每个里程碑或功能切片完成后，**必须附带真实运行验证结果**，包含：
-- 实际运行命令与原始关键输出（`pytest`、`ruff`、`mypy`、`test_architecture_rules.py`、`vitest`/`playwright`、`smoke20` 等）；
-- UI 或解析可视化改动必须附真实截图路径（存入 `docs/devlog/assets/`）；
-- 对应的 `docs/devlog/YYYY-MM-DD-<topic>.md` 记录更新。
-
-**无真实运行输出禁止宣称"完成"；未获确认禁止 `git push` 或打里程碑 Tag。**
+**无真实运行输出禁止宣称“完成”；未经确认禁止向远程仓库执行破坏性操作（如 `git push --force`）。**
 
 ---
 
 ## 3. 核心工程红线（不可违背）
 
-1. **架构分层**：严格遵守 `specs/02-architecture.md §2` 的 5 条依赖方向铁律（`domain` 零外部依赖；LlamaIndex 与 LangGraph 不越界；MinerU 只在 `adapters/parsers/`）。每次提交前必跑 `pytest tests/test_architecture_rules.py`。
-2. **不造轮子，专注亮点**：RAG 底座用 LlamaIndex + Qdrant，Agentic 编排用 LangGraph，PDF 版面分析用 MinerU；不得自己重造 Agent 框架或训练模型。
+1. **架构分层**：严格遵守 `docs/architecture.md` 与 `specs/02-architecture.md` 的 5 条依赖方向铁律（`domain/` 零外部依赖；`api/routers/` 只调 `services/`；`langgraph` 仅限 `agent/`；`mineru` 仅限 `adapters/parsers/`；`workers/` 与 `api/routers/` 互不导入）。每次提交前必跑 `pytest tests/test_architecture_rules.py`。
+2. **核心技术栈边界**：向量检索基于 Qdrant + 自研结构化混合检索流水线，Agent 编排基于 LangGraph，多供应商模型调度基于 LiteLLM，PDF 解析基于 MinerU / PyMuPDF，端到端评测集成官方 RAGAS；不重复造底层框架轮子。
 3. **提示词集中管理**：所有 LLM/VLM 提示词必须放在 `backend/app/prompts/`，带版本号；禁止把大段提示词硬编码在业务代码里。
-4. **评测驱动**：修改 `parsing/`、`indexing/`、`retrieval/`、`answering/`、`prompts/` 时，必须在提交说明中附 `smoke20` 评测对比结果（M5 之前附 fixtures 集成测试结果）。
+4. **评测驱动**：修改 `parsing/`、`indexing/`、`retrieval/`、`answering/`、`agent/`、`prompts/` 时，必须在提交说明或评测报告中给出 `smoke20` 或 `arxiv_bench30` 对比数据（仅使用公开或合成基准，严禁将私人文献指标或文本混入公开报告）。
 5. **跨平台一键运行**：禁止在脚本或业务代码中硬编码 `/` 路径分隔符或仅限 macOS/Linux 的 shell 命令（如无兜底直接调用 `sed`/`lsof`）。
-6. **视觉反 AI 味**：前端严格遵守 `specs/08-frontend-ux.md` 的色彩令牌、衬线阅读字体与禁止清单（禁止紫色渐变、卡片墙、AI 星星加载图标、全大写小标签）。
-7. **安全与版权**：
-   - 严禁把 `.env`、API Key、第三方非开放许可 PDF 提交进 Git；
-   - 向量检索必须在 `adapters/vectorstore` 层强制注入 `user_id` 过滤；
-   - 综述功能必须保留合规提示（反目标 A3）。
+6. **前端视觉规范**：严格遵守 `frontend/src/styles/tokens.css` 色彩与排版令牌（明亮 SaaS 风格、`Source Serif 4` 学术阅读字体、`#fef08a` 荧光笔高亮动效），保持克制、高信息密度的学术研读体验。
+7. **隐私、安全与版权红线**：
+   - **严禁提交任何私有论文、个人测试数据与密钥**：`.env`、`data/`、`backend/data/`、`*.db*`、`evals/datasets/*/pdfs/`、`evals/datasets/badcases/`、`backups/` 必须始终保持在 `.gitignore` 中，提交前必查 `git status`；
+   - 向量检索必须在 `adapters/vectorstore/` 层强制注入 `user_id` 与允许的 `paper_id` 过滤，严禁绕过租户隔离；
+   - 综述草稿功能必须保留合规提示（反目标 A3）。
 
 ---
 
-## 4. 留痕与 Git 规范
+## 4. Git 分支与提交规范
 
-1. **Devlog 留痕**：每个里程碑至少产出一篇 `docs/devlog/YYYY-MM-DD-m<N>-<slug>.md`，记录：做了什么、遇到的真实坑与解决办法（例如 MinerU 某版本字段差异）、测试与评测数据、截图索引。
-2. **文档同步**：任何架构、数据模型、接口或关键字段映射变更，同步更新对应 `specs/` 或 `docs/decisions/ADR-*.md`，禁止代码与文档脱节。
-3. **Git 提交**：
-   - 遵循 Conventional Commits：`spec|feat|fix|refactor|test|eval|docs|chore(<scope>): <摘要> [FR-xx]`；
-   - 按原子任务频繁提交，禁止一个里程碑塞进 1 个巨型 commit；
-   - 里程碑签收后在 `main` 上打 `specs/11-milestones-and-acceptance.md` 规定的 Tag。
+1. **双分支开发模型（强制）**：
+   - **`develop` 分支（默认开发分支）**：所有日常功能开发、缺陷修复、评测迭代与文档更新一律在 `develop` 分支进行（大型特性可从 `develop` 切出 `feat/<slug>` / `fix/<slug>`，完成后合入 `develop`）；
+   - **`main` 分支（稳定发布分支）**：仅保留经过完整测试验证的稳定版本，禁止直接在 `main` 上进行零散实验性提交。
+2. **文档同步**：任何架构、数据模型、接口、路由或评测指标变更，必须同步更新对应 `docs/`、`specs/` 与 `README.md`，禁止代码与文档脱节。
+3. **Git 提交格式**：
+   - 遵循 Conventional Commits：`feat|fix|refactor|test|eval|docs|chore(<scope>): <摘要>`；
+   - 按原子任务清晰提交，避免把无关改动塞进同一个 commit。

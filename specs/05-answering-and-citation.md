@@ -1,11 +1,11 @@
 # 05 · 带引用的回答生成与引用核验（Answering & Citation）
 
-> 状态：v0.1 · 这是产品最核心的差异点：**每句话有出处、出处可点开、出处真的支持这句话。**
+> 状态：v0.2 · 已同步多模型与思考深度按次切换、上下文窗口与会话记忆管理、精读方法论注入、引用图表预览及全链路 Trace 指标。
 
 ## 1. 回答生成
 
 ### 1.1 输入
-`RetrievalResult.evidences`（已编号 `[1]..[n]`）+ 独立问句 + 最近 6 轮对话（更早的对话压缩为摘要）+ 模式开关（`allow_general_knowledge`、`strict`）。
+`RetrievalResult.evidences`（已编号 `[1]..[n]`）+ 独立问句 + 由**上下文管理器**按 token 预算裁剪的近期对话与会话长期记忆摘要 + 可选**精读方法论模板（Methodology Playbook）**指令 + 单次对话模型参数（`provider_id`、`model`、`thinking_level`）+ 模式开关（`allow_general_knowledge`、`strict`）。
 
 ### 1.2 输出格式约定
 - 流式 Markdown 正文；事实性句子末尾带一个或多个引用标记 `[n]`，如 `……达到 92.3 的 F1 [2][5]。`
@@ -74,6 +74,8 @@ class Citation(BaseModel):
     snippet: str                  # 悬停预览（≤ 300 字）
     highlights: list[Span]        # 精确高亮区域
     match_level: Literal["exact", "fuzzy", "block"]
+    kind: str | None = None       # text / table / figure / abstract
+    image_url: str | None = None  # 命中图表块时返回切片图访问地址，供回答区直接预览
 
 class SentenceVerdict(BaseModel):
     sentence_idx: int
@@ -114,7 +116,8 @@ class SentenceVerdict(BaseModel):
 | `status` | `{"stage": "routing" \| "planning" \| "rewriting" \| "retrieving" \| "generating" \| "verifying"}` | 阶段提示 |
 | `agent_plan` | `{"mode": "agentic", "sub_questions": [...]}` | 仅 Agentic 模式触发（见 12 §7） |
 | `agent_step` | `{"step_no", "thought", "tool_name", "tool_args", "observation_summary", "status", "latency_ms"}` | 仅 Agentic 模式，每步工具调用推送 |
-| `evidence` | `{"evidences": [{id, paper_short, page, section, snippet}]}` | 检索/研究完成后推送，前端可提前展示"参考来源" |
+| `evidence` | `{"evidences": [{id, paper_short, page, section, snippet, image_url?}]}` | 检索/研究完成后推送，前端可提前展示"参考来源"与图表预览 |
+| `thinking` | `{"text": "..."}` | 开启思考深度且模型返回推理过程时推送 |
 | `token` | `{"text": "..."}` | 正文增量 |
 | `citations` | `{"citations": Citation[]}` | 正文结束后 |
 | `verification` | `{"sentences": AnswerSentence[], "verdicts": SentenceVerdict[]}` | 核验完成 |
@@ -126,7 +129,10 @@ class SentenceVerdict(BaseModel):
 
 ## 7. 问答链路追踪（Trace）
 
-每条助手消息存一条 `qa_traces` 记录：原问题、改写查询、路由、每路检索的 chunk_id+分数、重排结果、最终证据、prompt_version、模型名、完整回答、引用、核验结果、各阶段耗时、token 用量。用途：调试、评测复现、FR-33 反馈转评测样本。管理员可在后台按消息查看 trace。
+每条助手消息存一条 `qa_traces` 记录，完整记录：
+- **细粒度瀑布耗时**：`rewrite_ms`、`query_ms`、`embed_ms`、`search_ms`、`rerank_ms`、`agent_ms`、`ttft_ms`、`llm_ms`、`verify_ms`、`total_ms`；
+- **检索与生成明细**：原问题、改写查询、路由、Agent 决策步骤、命中证据的四路得分（Dense / BM25 / RRF / Rerank）、精读方法论名称、`thinking_text`、Prompt 与 Answer 预览、核验摘要及 token 用量。
+- **坏例回流**：支持在评测与监控台按消息钻取完整 Trace，并一键将低分或异常样本沉淀至 `evals/datasets/badcases/items.jsonl`。
 
 ## 8. 验收标准
 

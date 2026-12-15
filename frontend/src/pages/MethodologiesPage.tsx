@@ -187,7 +187,7 @@ export function MethodologiesPage() {
             <button
               type="button"
               onClick={startCreate}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[5px] bg-accent text-white text-xs font-medium hover:bg-[#1c463b]"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[5px] bg-accent text-white text-xs font-medium hover:bg-accent-hover"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>新建</span>
@@ -219,7 +219,7 @@ export function MethodologiesPage() {
                 onClick={() => setScopeFilter(k)}
                 className={`flex-1 py-1 rounded-[5px] font-medium ${
                   scopeFilter === k
-                    ? "bg-[#e9f1ee] text-accent"
+                    ? "bg-accent-soft text-accent"
                     : "text-ink-2 hover:bg-paper hover:text-ink"
                 }`}
               >
@@ -245,7 +245,7 @@ export function MethodologiesPage() {
                   }}
                   className={`w-full text-left p-2.5 rounded-[6px] border transition-colors ${
                     isSelected
-                      ? "border-accent/50 bg-[#e9f1ee]/70"
+                      ? "border-accent/50 bg-accent-soft/70"
                       : "border-transparent hover:bg-paper"
                   }`}
                 >
@@ -274,7 +274,7 @@ export function MethodologiesPage() {
             <header className="h-12 px-6 border-b border-rule bg-sheet flex items-center justify-between gap-4 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <h2 className="text-sm font-semibold text-ink truncate">{active.name}</h2>
-                <span className="px-2 py-0.5 rounded-[4px] bg-[#e9f1ee] text-accent text-[11px] font-medium shrink-0">
+                <span className="px-2 py-0.5 rounded-[4px] bg-accent-soft text-accent text-[11px] font-medium shrink-0">
                   {SCOPE_LABELS[active.scope]}
                 </span>
                 <span className="px-2 py-0.5 rounded-[4px] bg-paper border border-rule text-ink-2 text-[11px] shrink-0">
@@ -288,7 +288,7 @@ export function MethodologiesPage() {
                   onClick={() =>
                     navigate("/chat", { state: { methodologyId: active.id } })
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-accent hover:bg-[#1c463b] text-white text-xs font-medium"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-accent hover:bg-accent-hover text-white text-xs font-medium"
                 >
                   <MessageSquareText className="w-3.5 h-3.5" />
                   <span>去对话中使用</span>
@@ -334,7 +334,7 @@ export function MethodologiesPage() {
 
             <div className="flex-1 overflow-y-auto p-6">
               <div className="max-w-3xl mx-auto space-y-5">
-                <div className="p-3.5 rounded-[8px] border border-accent/25 bg-[#e9f1ee]/55 flex flex-wrap items-center gap-3 text-xs text-ink">
+                <div className="p-3.5 rounded-[8px] border border-accent/25 bg-accent-soft/55 flex flex-wrap items-center gap-3 text-xs text-ink">
                   <span className="inline-flex items-center gap-1 font-medium text-accent">
                     <AtSign className="w-3.5 h-3.5" />
                     <span>主动调用：</span>
@@ -404,7 +404,7 @@ export function MethodologiesPage() {
                   onClick={() =>
                     mode === "create" ? createMutation.mutate() : updateMutation.mutate()
                   }
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[6px] bg-accent hover:bg-[#1c463b] text-white text-xs font-medium disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[6px] bg-accent hover:bg-accent-hover text-white text-xs font-medium disabled:opacity-40"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>{saving ? "保存中…" : "保存方法论"}</span>
@@ -415,7 +415,7 @@ export function MethodologiesPage() {
             <div className="flex-1 overflow-y-auto p-6">
               <div className="max-w-3xl mx-auto space-y-4">
                 {errorMsg && (
-                  <div className="px-3 py-2 rounded-[6px] border border-unsupported/40 bg-[#fef3f2] text-xs text-unsupported">
+                  <div className="px-3 py-2 rounded-[6px] border border-unsupported/40 bg-red-50 text-xs text-unsupported">
                     {errorMsg}
                   </div>
                 )}
