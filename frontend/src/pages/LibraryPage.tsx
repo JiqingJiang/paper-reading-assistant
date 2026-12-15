@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Upload, Search, Trash2, FolderPlus, RotateCw } from "lucide-react";
+import { Upload, Search, Trash2, FolderPlus, RotateCw, Pencil } from "lucide-react";
 import { api, type PaperSummary } from "@/api/client";
+import { EditPaperModal } from "@/components/EditPaperModal";
 import { zhCN } from "@/i18n/zh-CN";
 
 function PaperStatusCell({ paper }: { paper: PaperSummary }) {
@@ -54,6 +55,7 @@ export function LibraryPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [targetCollectionId, setTargetCollectionId] = useState("");
   const [isDragging, setIsDragging] = useState(false);
+  const [editingPaper, setEditingPaper] = useState<PaperSummary | null>(null);
   const [uploadFeedback, setUploadFeedback] = useState<
     Array<{ filename: string; status: string; message?: string; paperId?: string }>
   >([]);
@@ -387,6 +389,14 @@ export function LibraryPage() {
                     </div>
                   </td>
                   <td className="py-3 pl-2 pr-4 align-top text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => setEditingPaper(paper)}
+                      title="编辑文献信息"
+                      className="p-1 text-ink-2 hover:text-accent mr-1"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
                     {paper.status === "failed" && (
                       <button
                         type="button"
@@ -416,6 +426,9 @@ export function LibraryPage() {
           </table>
         )}
       </div>
+      {editingPaper && (
+        <EditPaperModal paper={editingPaper} onClose={() => setEditingPaper(null)} />
+      )}
     </div>
   );
 }

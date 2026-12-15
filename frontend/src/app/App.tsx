@@ -9,8 +9,7 @@ import { LibraryPage } from "@/pages/LibraryPage";
 import { CollectionPage } from "@/pages/CollectionPage";
 import { ReaderPage } from "@/pages/ReaderPage";
 import { ChatPage } from "@/pages/ChatPage";
-import { ComparePage } from "@/pages/ComparePage";
-import { ReviewPage } from "@/pages/ReviewPage";
+import { MethodologiesPage } from "@/pages/MethodologiesPage";
 import { NotesPage } from "@/pages/NotesPage";
 import { EvalsPage } from "@/pages/EvalsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
@@ -66,8 +65,7 @@ export function App() {
             <Route path="/collections/:id" element={<CollectionPage />} />
             <Route path="/papers/:id" element={<ReaderPage />} />
             <Route path="/chat" element={<ChatPage />} />
-            <Route path="/compare" element={<ComparePage />} />
-            <Route path="/reviews" element={<ReviewPage />} />
+            <Route path="/methodologies" element={<MethodologiesPage />} />
             <Route path="/notes" element={<NotesPage />} />
             <Route path="/admin/evals" element={<EvalsPage />} />
             <Route path="/settings" element={<SettingsPage />} />

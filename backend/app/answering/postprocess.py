@@ -11,7 +11,15 @@ _FACTUAL_HINT_RE = re.compile(
     r"(\d+(?:\.\d+)?%?|[A-Z][a-zA-Z0-9-]{2,}|提出|采用|实验|表明|达到|优于|显著|propose|achieve|outperform|show|table|figure)",
     re.IGNORECASE,
 )
-_GENERAL_KNOWLEDGE_PREFIX = "〔通用知识〕"
+_NON_FACTUAL_PREFIXES = (
+    "〔通用知识〕",
+    "〔批判推演〕",
+    "〔延伸假设〕",
+    "〔研究启发〕",
+    "【遗漏/缺陷分析】",
+    "【缺失/缺陷分析】",
+)
+_LEADING_MD_RE = re.compile(r"^(?:[-*+]\s+|\d+\.\s+|#+\s+|\*\*|__|\s)+")
 
 
 def split_sentences(text: str) -> list[str]:
@@ -61,8 +69,11 @@ def parse_answer_sentences(
     sentences: list[AnswerSentence] = []
     for idx, sent in enumerate(raw_sentences):
         cits = [int(m) for m in _CIT_RE.findall(sent)]
-        is_general = sent.startswith(_GENERAL_KNOWLEDGE_PREFIX)
-        is_factual = (not is_general) and bool(cits or _FACTUAL_HINT_RE.search(sent))
+        normalized = _LEADING_MD_RE.sub("", sent).strip()
+        is_analytical_or_general = any(
+            normalized.startswith(prefix) for prefix in _NON_FACTUAL_PREFIXES
+        )
+        is_factual = (not is_analytical_or_general) and bool(cits or _FACTUAL_HINT_RE.search(sent))
         sentences.append(
             AnswerSentence(
                 idx=idx,

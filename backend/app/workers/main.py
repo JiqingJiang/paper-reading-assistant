@@ -133,10 +133,13 @@ def build_default_handlers(settings: Settings) -> dict[str, JobHandler]:
             paper.progress = 100
             db.commit()
         except Exception as exc:
-            paper.status = "failed"
-            paper.status_detail = "解析失败"
-            paper.error_message = str(exc)[:1000]
-            db.commit()
+            db.rollback()
+            fresh_paper = db.get(PaperORM, paper_id)
+            if fresh_paper is not None:
+                fresh_paper.status = "failed"
+                fresh_paper.status_detail = "解析或索引失败"
+                fresh_paper.error_message = str(exc)[:1000]
+                db.commit()
             raise
 
     return {"parse": handle_parse}
@@ -190,6 +193,7 @@ class WorkerRunner:
                 JobQueue.mark_done(db, job.id)
                 logger.info("worker.job_done", job_id=job.id, job_type=job.type)
             except Exception as exc:
+                db.rollback()
                 logger.exception("worker.job_failed", job_id=job.id, job_type=job.type)
                 JobQueue.mark_failed(db, job.id, str(exc))
             finally:

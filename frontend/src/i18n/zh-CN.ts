@@ -5,8 +5,6 @@ export const zhCN = {
     library: "文献库",
     collections: "课题",
     chat: "对话",
-    compare: "对比表",
-    reviews: "综述",
     notes: "笔记",
     evals: "评测台",
     settings: "设置",
@@ -44,8 +42,6 @@ export const zhCN = {
   collection: {
     newCollection: "新建课题",
     askInCollection: "在本课题中提问",
-    createCompare: "生成对比表",
-    createReview: "生成综述草稿",
     emptyPapers: "这个课题还没有论文。可在文献库中勾选论文加入。",
   },
 } as const;

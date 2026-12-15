@@ -64,22 +64,27 @@ class EmbeddingClient:
         self.settings = settings
         self.model = settings.embedding_model
 
-    def embed_texts(self, texts: list[str]) -> list[list[float]]:
+    def embed_texts(self, texts: list[str], batch_size: int = 32) -> list[list[float]]:
         if not texts:
             return []
         if self.settings.embedding_provider == "api" and self.settings.embedding_api_key:
             try:
                 url = f"{self.settings.embedding_base_url.rstrip('/')}/embeddings"
-                with httpx.Client(timeout=30.0) as client:
-                    resp = client.post(
-                        url,
-                        headers={"Authorization": f"Bearer {self.settings.embedding_api_key}"},
-                        json={"model": self.model, "input": texts},
-                    )
-                    resp.raise_for_status()
-                    data = resp.json().get("data", [])
-                    data.sort(key=lambda x: x.get("index", 0))
-                    return [item["embedding"] for item in data]
+                all_vectors: list[list[float]] = []
+                with httpx.Client(timeout=60.0) as client:
+                    for start in range(0, len(texts), batch_size):
+                        batch = texts[start : start + batch_size]
+                        resp = client.post(
+                            url,
+                            headers={"Authorization": f"Bearer {self.settings.embedding_api_key}"},
+                            json={"model": self.model, "input": batch},
+                        )
+                        resp.raise_for_status()
+                        data = resp.json().get("data", [])
+                        data.sort(key=lambda x: x.get("index", 0))
+                        all_vectors.extend(item["embedding"] for item in data)
+                if len(all_vectors) == len(texts):
+                    return all_vectors
             except Exception:
                 pass
         return [_deterministic_embed(t) for t in texts]

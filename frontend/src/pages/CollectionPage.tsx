@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageSquareText, Table2, FileText, Trash2 } from "lucide-react";
+import { MessageSquareText, Trash2 } from "lucide-react";
 import { api } from "@/api/client";
 import { zhCN } from "@/i18n/zh-CN";
 
@@ -65,22 +65,6 @@ export function CollectionPage() {
           >
             <MessageSquareText className="w-3.5 h-3.5" />
             <span>{zhCN.collection.askInCollection}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate(`/compare?collection_id=${collection.id}`)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] border border-rule bg-sheet hover:bg-paper text-xs text-ink"
-          >
-            <Table2 className="w-3.5 h-3.5" />
-            <span>{zhCN.collection.createCompare}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate(`/reviews?collection_id=${collection.id}`)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] border border-rule bg-sheet hover:bg-paper text-xs text-ink"
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>{zhCN.collection.createReview}</span>
           </button>
         </div>
       </header>

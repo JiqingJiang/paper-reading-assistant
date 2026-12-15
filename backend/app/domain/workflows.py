@@ -91,6 +91,9 @@ class NoteCreateRequest(BaseModel):
 class NoteUpdateRequest(BaseModel):
     content_md: str | None = None
     tags: list[str] | None = None
+    paper_id: str | None = None
+    collection_id: str | None = None
+    source_ref: dict[str, Any] | None = None
 
 
 class NotePublic(BaseModel):

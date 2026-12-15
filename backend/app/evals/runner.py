@@ -1,4 +1,4 @@
-"""Five-layer evaluation runner with caching, report generation, and `--gate` regression check."""
+"""Five-layer evaluation runner with multi-evidence recall, category breakdown, and official RAGAS support."""
 
 from __future__ import annotations
 
@@ -13,8 +13,10 @@ from typing import Any
 
 import yaml
 
+from app.adapters.llm.client import LLMClient
 from app.adapters.vectorstore.qdrant_store import QdrantVectorStore
 from app.agent.graph import AgentRunner
+from app.answering.context_manager import rewrite_followup_query
 from app.answering.postprocess import parse_answer_sentences
 from app.answering.verifier import CitationVerifier
 from app.config import Settings
@@ -23,8 +25,10 @@ from app.db.models import PaperORM, UserORM
 from app.db.session import build_engine
 from app.domain.document import ParseOptions
 from app.evals.metrics import bootstrap_ci, mrr_score, ndcg_at_k, recall_at_k, token_f1
+from app.evals.ragas_eval import run_ragas_evaluation
 from app.indexing.indexer import IndexingPipeline
 from app.parsing.pipeline import ParsingPipeline
+from app.prompts.loader import load_prompt
 from app.retrieval.pipeline import RetrievalPipeline
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -47,12 +51,34 @@ def load_eval_config(config_path: Path) -> dict[str, Any]:
     return dict(yaml.safe_load(config_path.read_text(encoding="utf-8")) or {})
 
 
+def _resolve_pdf_path(dataset: str, pdf_name: str) -> Path | None:
+    ds_pdf = REPO_ROOT / "evals" / "datasets" / dataset / "pdfs" / pdf_name
+    if ds_pdf.exists():
+        return ds_pdf
+    fix_pdf = FIXTURES_DIR / pdf_name
+    if fix_pdf.exists():
+        return fix_pdf
+    return None
+
+
+def _multi_evidence_recall(texts: list[str], gold_evidences: list[str], k: int = 8) -> tuple[float, float]:
+    """Return (fragment_recall, all_evidence_hit) over top-k texts."""
+    clean = [g.strip() for g in gold_evidences if g and g.strip()]
+    if not clean:
+        return 1.0, 1.0
+    hits = [recall_at_k(texts, g, k=k) for g in clean]
+    frag_recall = sum(hits) / len(hits)
+    all_hit = 1.0 if all(h >= 1.0 for h in hits) else 0.0
+    return round(frag_recall, 4), all_hit
+
+
 def run_evaluation(
     *,
     dataset: str,
     config: dict[str, Any],
     name: str = "run",
     write_report: bool = True,
+    llm_overrides: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     ds_file = REPO_ROOT / "evals" / "datasets" / dataset / "items.jsonl"
     if not ds_file.exists():
@@ -63,6 +89,9 @@ def run_evaluation(
         for line in ds_file.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+
+    use_llm = bool(config.get("use_llm", False))
+    use_ragas = bool(config.get("use_ragas", False))
 
     with tempfile.TemporaryDirectory(prefix="paperlens-eval-") as tmp:
         tmp_path = Path(tmp)
@@ -75,23 +104,33 @@ def run_evaluation(
         Base.metadata.create_all(engine)
         session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
-        eval_settings = Settings(
-            app_env="test",
-            app_embedded_worker=False,
-            database_url=db_url,
-            data_dir=tmp_path / "data",
-            chunk_strategy=config.get("chunk_strategy", "structure"),
-            sparse_mode=config.get("sparse_mode", "bm25"),
-            rerank_provider=config.get("rerank_provider", "api"),
-            order_repair=config.get("order_repair", "auto"),
-            refusal_threshold=float(config.get("refusal_threshold", 0.35)),
-            agent_default_mode=config.get("agent_mode", "auto"),
-        )
+        settings_kwargs: dict[str, Any] = {
+            "app_env": "test",
+            "app_embedded_worker": False,
+            "database_url": db_url,
+            "data_dir": tmp_path / "data",
+            "chunk_strategy": config.get("chunk_strategy", "structure"),
+            "sparse_mode": config.get("sparse_mode", "bm25"),
+            "rerank_provider": config.get("rerank_provider", "api"),
+            "order_repair": config.get("order_repair", "auto"),
+            "refusal_threshold": float(config.get("refusal_threshold", 0.35)),
+            "agent_default_mode": config.get("agent_mode", "auto"),
+        }
+        if llm_overrides:
+            if llm_overrides.get("llm_base_url"):
+                settings_kwargs["llm_base_url"] = llm_overrides["llm_base_url"]
+            if llm_overrides.get("llm_api_key"):
+                settings_kwargs["llm_api_key"] = llm_overrides["llm_api_key"]
+            if llm_overrides.get("llm_model"):
+                settings_kwargs["llm_model"] = llm_overrides["llm_model"]
+
+        eval_settings = Settings(**settings_kwargs)
         vstore = QdrantVectorStore(eval_settings, in_memory=True)
         parsing = ParsingPipeline(eval_settings)
         indexer = IndexingPipeline(eval_settings, vector_store=vstore)
-        retrieval = RetrievalPipeline(eval_settings, vector_store=vstore)
-        verifier = CitationVerifier(eval_settings)
+        llm_client = LLMClient(eval_settings)
+        retrieval = RetrievalPipeline(eval_settings, vector_store=vstore, llm_client=llm_client)
+        verifier = CitationVerifier(eval_settings, llm_client=llm_client)
 
         user_id = new_uuid7()
         pdf_to_paper: dict[str, str] = {}
@@ -108,11 +147,11 @@ def run_evaluation(
             )
             db.commit()
 
-            # Parse & index unique PDFs once (cached per run)
+            # Parse & index unique PDFs once per run
             unique_pdfs = sorted({str(it["pdf"]) for it in items})
             for pdf_name in unique_pdfs:
-                pdf_path = FIXTURES_DIR / pdf_name
-                if not pdf_path.exists():
+                pdf_path = _resolve_pdf_path(dataset, pdf_name)
+                if pdf_path is None:
                     continue
                 pid = new_uuid7()
                 parsed = parsing.parse_pdf(
@@ -150,8 +189,8 @@ def run_evaluation(
                 )
                 pdf_to_paper[pdf_name] = pid
 
-            # Evaluate each item
             recalls: list[float] = []
+            all_ev_recalls: list[float] = []
             mrrs: list[float] = []
             ndcgs: list[float] = []
             f1s: list[float] = []
@@ -160,6 +199,10 @@ def run_evaluation(
             tp_ref, fp_ref, fn_ref = 0, 0, 0
             tool_hits: list[float] = []
             detailed_items: list[dict[str, Any]] = []
+            ragas_samples: list[dict[str, Any]] = []
+            category_buckets: dict[str, dict[str, list[float]]] = {}
+
+            sys_prompt, _ = load_prompt("answer_system", "v1")
 
             for it in items:
                 t0 = time.perf_counter()
@@ -167,28 +210,93 @@ def run_evaluation(
                 if not pid:
                     continue
                 q = str(it["question"])
+                q_type = str(it.get("type", "factual"))
                 answerable = bool(it.get("answerable", True))
-                gold_ev = str(it.get("gold_evidence", ""))
+                history = list(it.get("history") or [])
+                gold_ev_list = list(it.get("gold_evidences") or [])
+                if not gold_ev_list and it.get("gold_evidence"):
+                    gold_ev_list = [str(it["gold_evidence"])]
                 gold_ans = str(it.get("gold_answer", ""))
+
+                # Handle multi-turn coreference resolution
+                standalone_q = q
+                if history:
+                    if use_llm and llm_client.is_configured:
+                        standalone_q = rewrite_followup_query(q, history, "", llm_client)
+                    else:
+                        prev_ctx = " ".join(str(m.get("content", ""))[:120] for m in history[-2:])
+                        standalone_q = f"{prev_ctx} {q}".strip()
 
                 agent_mode = config.get("agent_mode", "auto")
                 runner = AgentRunner(db=db, settings=eval_settings, retrieval=retrieval)
                 agent_res = runner.run(
-                    user_id=user_id, question=q, paper_ids=[pid], requested_mode=agent_mode
+                    user_id=user_id,
+                    question=standalone_q,
+                    paper_ids=[pid],
+                    requested_mode=agent_mode,
                 )
                 if agent_res.mode == "agentic":
                     evs = agent_res.evidences
                     max_sc = agent_res.max_score
                     used_tools = [s.tool_name for s in agent_res.steps]
+                    extra_obs = agent_res.extra_observations
                 else:
-                    r_res = retrieval.retrieve(db, user_id=user_id, query=q, paper_ids=[pid])
+                    r_res = retrieval.retrieve(
+                        db,
+                        user_id=user_id,
+                        query=standalone_q,
+                        paper_ids=[pid],
+                        history=history,
+                        skip_rewrite=True,
+                    )
                     evs = r_res.evidences
                     max_sc = r_res.max_score
                     used_tools = []
+                    extra_obs = []
 
                 refused = eval_settings.rerank_provider != "none" and (
                     not evs or max_sc < eval_settings.refusal_threshold
                 )
+
+                pred_text = ""
+                r8 = 0.0
+                all_r8 = 0.0
+                mrr = 0.0
+                ndcg = 0.0
+                f1 = 0.0
+                c_prec = 0.0
+
+                if not refused and evs:
+                    if use_llm and llm_client.is_configured:
+                        ev_lines = [
+                            f"[{e.evidence_id}] ({e.paper_short}, p.{e.chunk.page_start + 1})\n{e.chunk.text}"
+                            for e in evs[:8]
+                        ]
+                        extra_txt = ("\n\n" + "\n".join(extra_obs)) if extra_obs else ""
+                        user_p = (
+                            "<EVIDENCE>\n"
+                            + "\n\n".join(ev_lines)
+                            + extra_txt
+                            + f"\n</EVIDENCE>\n\n用户问题：{standalone_q}"
+                        )
+                        try:
+                            raw_ans, _ = llm_client.chat_completion(
+                                [
+                                    {"role": "system", "content": sys_prompt},
+                                    {"role": "user", "content": user_p},
+                                ],
+                                max_tokens=512,
+                                temperature=0.0,
+                            )
+                            pred_text = raw_ans.strip()
+                            if pred_text.startswith("<<NO_ANSWER>>"):
+                                refused = True
+                                pred_text = ""
+                        except Exception:
+                            pred_text = f"根据文献记录：{evs[0].chunk.text[:220]} [1]。"
+                    else:
+                        pred_text = f"根据文献记录：{evs[0].chunk.text[:220]} [1]。"
+
                 if not answerable:
                     if refused:
                         tp_ref += 1
@@ -198,18 +306,15 @@ def run_evaluation(
                     if refused:
                         fp_ref += 1
                     texts = [e.chunk.text for e in evs]
-                    r8 = recall_at_k(texts, gold_ev, k=8)
-                    mrr = mrr_score(texts, gold_ev)
-                    ndcg = ndcg_at_k(texts, gold_ev, k=8)
+                    r8, all_r8 = _multi_evidence_recall(texts, gold_ev_list, k=8)
+                    primary_ev = gold_ev_list[0] if gold_ev_list else ""
+                    mrr = mrr_score(texts, primary_ev)
+                    ndcg = ndcg_at_k(texts, primary_ev, k=8)
                     recalls.append(r8)
+                    all_ev_recalls.append(all_r8)
                     mrrs.append(mrr)
                     ndcgs.append(ndcg)
 
-                    pred_text = (
-                        f"根据文献记录：{evs[0].chunk.text[:220]} [1]。"
-                        if evs and not refused
-                        else ""
-                    )
                     f1 = token_f1(pred_text, gold_ans)
                     f1s.append(f1)
 
@@ -224,37 +329,106 @@ def run_evaluation(
                         hit = sum(1 for t in exp_tools if t in used_tools) / len(exp_tools)
                         tool_hits.append(hit)
 
+                    bucket = category_buckets.setdefault(
+                        q_type, {"recall": [], "all_recall": [], "mrr": [], "f1": []}
+                    )
+                    bucket["recall"].append(r8)
+                    bucket["all_recall"].append(all_r8)
+                    bucket["mrr"].append(mrr)
+                    bucket["f1"].append(f1)
+
+                    if use_ragas and pred_text and evs:
+                        ragas_samples.append(
+                            {
+                                "item_id": it["id"],
+                                "user_input": standalone_q,
+                                "response": pred_text,
+                                "retrieved_contexts": [e.chunk.text for e in evs[:6]],
+                                "reference": gold_ans,
+                            }
+                        )
+
                 lat_ms = int((time.perf_counter() - t0) * 1000)
                 latencies.append(lat_ms)
                 detailed_items.append(
                     {
                         "item_id": it["id"],
-                        "type": it.get("type", "factual"),
+                        "type": q_type,
                         "question": q,
+                        "standalone_query": standalone_q if standalone_q != q else None,
                         "answerable": answerable,
                         "refused": refused,
                         "max_score": max_sc,
+                        "recall_at_8": r8 if answerable else None,
+                        "all_evidence_recall": all_r8 if answerable else None,
+                        "mrr": mrr if answerable else None,
+                        "answer_f1": f1 if answerable else None,
+                        "citation_precision": c_prec if answerable else None,
                         "used_tools": used_tools,
+                        "pred_answer": pred_text[:600],
+                        "gold_answer": gold_ans[:400],
+                        "retrieved_preview": [
+                            {
+                                "paper": e.paper_short,
+                                "page": e.chunk.page_start + 1,
+                                "score": round(e.rerank_score, 3),
+                                "snippet": e.chunk.text[:160],
+                            }
+                            for e in evs[:4]
+                        ],
                         "latency_ms": lat_ms,
                     }
                 )
 
         engine.dispose()
 
+    # Optional official RAGAS scoring
+    ragas_result: dict[str, Any] = {"enabled": False, "summary": {}, "per_item": {}}
+    if use_ragas and ragas_samples:
+        ragas_result = run_ragas_evaluation(
+            ragas_samples,
+            settings=eval_settings,
+            llm_model=(llm_overrides or {}).get("llm_model"),
+            llm_base_url=(llm_overrides or {}).get("llm_base_url"),
+            llm_api_key=(llm_overrides or {}).get("llm_api_key"),
+        )
+        if ragas_result.get("enabled"):
+            per_item_ragas = ragas_result.get("per_item") or {}
+            for row in detailed_items:
+                rs = per_item_ragas.get(str(row["item_id"]))
+                if rs:
+                    row["ragas"] = rs
+
     ref_prec = tp_ref / max(1, tp_ref + fp_ref)
     ref_rec = tp_ref / max(1, tp_ref + fn_ref)
     ref_f1 = round(2 * ref_prec * ref_rec / max(1e-9, ref_prec + ref_rec), 4)
 
     r8_mean, r8_lo, r8_hi = bootstrap_ci(recalls)
+    all_r8_mean, _, _ = bootstrap_ci(all_ev_recalls)
     mrr_mean, _, _ = bootstrap_ci(mrrs)
     ndcg_mean, _, _ = bootstrap_ci(ndcgs)
     f1_mean, f1_lo, f1_hi = bootstrap_ci(f1s)
     cp_mean, cp_lo, cp_hi = bootstrap_ci(cit_precs)
 
+    by_category = {
+        cat: {
+            "count": len(vals["recall"]),
+            "recall_at_8": round(sum(vals["recall"]) / max(1, len(vals["recall"])), 4),
+            "all_evidence_recall": round(
+                sum(vals["all_recall"]) / max(1, len(vals["all_recall"])), 4
+            ),
+            "mrr": round(sum(vals["mrr"]) / max(1, len(vals["mrr"])), 4),
+            "answer_f1": round(sum(vals["f1"]) / max(1, len(vals["f1"])), 4),
+        }
+        for cat, vals in sorted(category_buckets.items())
+    }
+
     cfg_hash = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()[:10]
-    metrics = {
+    ragas_summary = ragas_result.get("summary") or {}
+    metrics: dict[str, Any] = {
         "recall_at_8": r8_mean,
         "recall_at_8_ci": [r8_lo, r8_hi],
+        "all_evidence_recall_at_8": all_r8_mean,
         "mrr": mrr_mean,
         "ndcg_at_8": ndcg_mean,
         "answer_f1": f1_mean,
@@ -265,6 +439,12 @@ def run_evaluation(
         "tool_accuracy": round(sum(tool_hits) / len(tool_hits), 4) if tool_hits else 1.0,
         "avg_latency_ms": int(sum(latencies) / max(1, len(latencies))),
         "item_count": len(detailed_items),
+        "by_category": by_category,
+        "ragas_enabled": bool(ragas_result.get("enabled")),
+        "ragas_faithfulness": ragas_summary.get("faithfulness"),
+        "ragas_answer_relevancy": ragas_summary.get("answer_relevancy"),
+        "ragas_context_precision": ragas_summary.get("context_precision"),
+        "ragas_context_recall": ragas_summary.get("context_recall"),
         "_raw_recalls": recalls,
         "_raw_f1s": f1s,
     }
@@ -274,18 +454,26 @@ def run_evaluation(
         date_tag = datetime.now(UTC).strftime("%Y%m%d")
         rep_dir = REPO_ROOT / "evals" / "reports" / f"{date_tag}-{name}"
         rep_dir.mkdir(parents=True, exist_ok=True)
+        public_metrics = {k: v for k, v in metrics.items() if not k.startswith("_")}
         (rep_dir / "metrics.json").write_text(
-            json.dumps(
-                {k: v for k, v in metrics.items() if not k.startswith("_")},
-                indent=2,
-                ensure_ascii=False,
-            )
-            + "\n",
+            json.dumps(public_metrics, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
         (rep_dir / "items.jsonl").write_text(
             "\n".join(json.dumps(x, ensure_ascii=False) for x in detailed_items) + "\n",
             encoding="utf-8",
+        )
+        ragas_rows = ""
+        if ragas_result.get("enabled"):
+            ragas_rows = (
+                f"| RAGAS Faithfulness | {ragas_summary.get('faithfulness')} | — |\n"
+                f"| RAGAS Answer Relevancy | {ragas_summary.get('answer_relevancy')} | — |\n"
+                f"| RAGAS Context Precision | {ragas_summary.get('context_precision')} | — |\n"
+                f"| RAGAS Context Recall | {ragas_summary.get('context_recall')} | — |\n"
+            )
+        cat_lines = "\n".join(
+            f"| `{cat}` | {st['count']} | {st['recall_at_8']:.4f} | {st['all_evidence_recall']:.4f} | {st['mrr']:.4f} |"
+            for cat, st in by_category.items()
         )
         md = f"""# Evaluation Report: {name}
 
@@ -295,7 +483,8 @@ def run_evaluation(
 
 | Metric | Value | 95% Bootstrap CI |
 |---|---:|---|
-| Recall@8 | {r8_mean:.4f} | [{r8_lo:.4f}, {r8_hi:.4f}] |
+| Recall@8 (Fragment) | {r8_mean:.4f} | [{r8_lo:.4f}, {r8_hi:.4f}] |
+| All-Evidence Recall@8 | {all_r8_mean:.4f} | — |
 | MRR | {mrr_mean:.4f} | — |
 | nDCG@8 | {ndcg_mean:.4f} | — |
 | Answer F1 | {f1_mean:.4f} | [{f1_lo:.4f}, {f1_hi:.4f}] |
@@ -303,6 +492,12 @@ def run_evaluation(
 | Refusal F1 | {ref_f1:.4f} | — |
 | Tool Accuracy | {metrics["tool_accuracy"]:.4f} | — |
 | Avg Latency | {metrics["avg_latency_ms"]} ms | — |
+{ragas_rows}
+## Per-Category Breakdown
+
+| Category | Count | Recall@8 | All-Evidence Recall@8 | MRR |
+|---|---:|---:|---:|---:|
+{cat_lines}
 """
         (rep_dir / "report.md").write_text(md, encoding="utf-8")
         report_rel = str(rep_dir.relative_to(REPO_ROOT))

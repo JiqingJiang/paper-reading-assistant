@@ -1,0 +1,311 @@
+"""Multi-provider LLM configuration service with API key masking and runtime resolution."""
+
+from __future__ import annotations
+
+import time
+
+import httpx
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from app.adapters.llm.client import LLMClient
+from app.config import Settings
+from app.db.base import Base, new_uuid7
+from app.db.models import LLMProviderORM
+from app.domain.common import AppError
+from app.domain.llm_provider import (
+    LLMProviderCreateRequest,
+    LLMProviderPublic,
+    LLMProviderTestResponse,
+    LLMProviderUpdateRequest,
+)
+
+SYSTEM_ENV_PROVIDER_ID = "system:env"
+
+
+def mask_api_key(raw: str) -> str:
+    key = raw.strip()
+    if not key:
+        return ""
+    if len(key) <= 8:
+        return "••••" + key[-2:] if len(key) >= 4 else "••••"
+    return f"{key[:4]}••••{key[-4:]}"
+
+
+def _clean_models(models: list[str]) -> list[str]:
+    seen: set[str] = set()
+    cleaned: list[str] = []
+    for item in models:
+        m = item.strip()
+        if m and m not in seen:
+            seen.add(m)
+            cleaned.append(m)
+    return cleaned
+
+
+def _allows_empty_key(provider_type: str, base_url: str) -> bool:
+    lower_url = base_url.lower()
+    return (
+        provider_type == "ollama"
+        or "localhost" in lower_url
+        or "127.0.0.1" in lower_url
+        or "host.docker.internal" in lower_url
+    )
+
+
+class LLMProviderService:
+    def __init__(self, db: Session, settings: Settings) -> None:
+        self.db = db
+        self.settings = settings
+        # Ensure table exists for upgraded SQLite databases without manual migration
+        bind = self.db.get_bind()
+        if bind is not None:
+            Base.metadata.create_all(bind=bind, tables=[LLMProviderORM.__table__])
+
+    def _to_public(self, row: LLMProviderORM) -> LLMProviderPublic:
+        models = _clean_models(list(row.models or []))
+        default_model = row.default_model or (models[0] if models else "")
+        return LLMProviderPublic(
+            id=row.id,
+            name=row.name,
+            provider_type=row.provider_type,
+            base_url=row.base_url,
+            has_api_key=bool((row.api_key or "").strip()),
+            api_key_masked=mask_api_key(row.api_key or ""),
+            models=models,
+            default_model=default_model,
+            disable_thinking=bool(row.disable_thinking),
+            is_default=bool(row.is_default),
+            is_system_env=False,
+            created_at=row.created_at,
+            updated_at=row.updated_at,
+        )
+
+    def _build_system_env_public(self, *, is_default: bool) -> LLMProviderPublic | None:
+        if not self.settings.llm_api_key.strip() and not self.settings.llm_base_url.strip():
+            return None
+        model_name = self.settings.llm_model.strip() or "default"
+        return LLMProviderPublic(
+            id=SYSTEM_ENV_PROVIDER_ID,
+            name="系统默认 (.env)",
+            provider_type="system_env",
+            base_url=self.settings.llm_base_url.rstrip("/"),
+            has_api_key=bool(self.settings.llm_api_key.strip()),
+            api_key_masked=mask_api_key(self.settings.llm_api_key),
+            models=[model_name],
+            default_model=model_name,
+            disable_thinking="bigmodel.cn" in self.settings.llm_base_url,
+            is_default=is_default,
+            is_system_env=True,
+        )
+
+    def list_providers(self, user_id: str) -> list[LLMProviderPublic]:
+        rows = self.db.scalars(
+            select(LLMProviderORM)
+            .where(LLMProviderORM.user_id == user_id)
+            .order_by(LLMProviderORM.is_default.desc(), LLMProviderORM.updated_at.desc())
+        ).all()
+        items = [self._to_public(r) for r in rows]
+        has_user_default = any(item.is_default for item in items)
+        sys_entry = self._build_system_env_public(is_default=not has_user_default)
+        if sys_entry is not None:
+            items.append(sys_entry)
+        return items
+
+    def _get_owned(self, user_id: str, provider_id: str) -> LLMProviderORM:
+        if provider_id == SYSTEM_ENV_PROVIDER_ID:
+            raise AppError("SYSTEM_PROVIDER_READONLY", "系统环境变量供应商不可修改或删除。", 400)
+        row = self.db.scalar(
+            select(LLMProviderORM).where(
+                LLMProviderORM.id == provider_id,
+                LLMProviderORM.user_id == user_id,
+            )
+        )
+        if row is None:
+            raise AppError("PROVIDER_NOT_FOUND", "未找到该模型供应商配置。", 404)
+        return row
+
+    def _clear_user_defaults(self, user_id: str) -> None:
+        self.db.execute(
+            update(LLMProviderORM)
+            .where(LLMProviderORM.user_id == user_id, LLMProviderORM.is_default.is_(True))
+            .values(is_default=False)
+        )
+
+    def create_provider(self, user_id: str, req: LLMProviderCreateRequest) -> LLMProviderPublic:
+        models = _clean_models(req.models)
+        if not models:
+            raise AppError("INVALID_MODELS", "请至少配置一个模型名称。", 400)
+        default_model = req.default_model.strip() or models[0]
+        if default_model not in models:
+            models.insert(0, default_model)
+
+        if req.is_default:
+            self._clear_user_defaults(user_id)
+
+        row = LLMProviderORM(
+            id=new_uuid7(),
+            user_id=user_id,
+            name=req.name.strip(),
+            provider_type=req.provider_type.strip() or "openai_compatible",
+            base_url=req.base_url.strip().rstrip("/"),
+            api_key=req.api_key.strip(),
+            models=models,
+            default_model=default_model,
+            disable_thinking=bool(req.disable_thinking),
+            is_default=bool(req.is_default),
+        )
+        self.db.add(row)
+        self.db.commit()
+        self.db.refresh(row)
+        return self._to_public(row)
+
+    def update_provider(
+        self, user_id: str, provider_id: str, req: LLMProviderUpdateRequest
+    ) -> LLMProviderPublic:
+        row = self._get_owned(user_id, provider_id)
+
+        if req.name is not None:
+            row.name = req.name.strip()
+        if req.provider_type is not None:
+            row.provider_type = req.provider_type.strip() or "openai_compatible"
+        if req.base_url is not None:
+            row.base_url = req.base_url.strip().rstrip("/")
+        if req.api_key is not None:
+            row.api_key = req.api_key.strip()
+        if req.models is not None:
+            models = _clean_models(req.models)
+            if not models:
+                raise AppError("INVALID_MODELS", "请至少保留一个模型名称。", 400)
+            row.models = models
+            if row.default_model not in models:
+                row.default_model = models[0]
+        if req.default_model is not None:
+            dm = req.default_model.strip()
+            if dm:
+                row.default_model = dm
+                current_models = list(row.models or [])
+                if dm not in current_models:
+                    row.models = [dm, *current_models]
+        if req.disable_thinking is not None:
+            row.disable_thinking = bool(req.disable_thinking)
+        if req.is_default is not None:
+            if req.is_default:
+                self._clear_user_defaults(user_id)
+                row.is_default = True
+            else:
+                row.is_default = False
+
+        self.db.commit()
+        self.db.refresh(row)
+        return self._to_public(row)
+
+    def delete_provider(self, user_id: str, provider_id: str) -> None:
+        row = self._get_owned(user_id, provider_id)
+        self.db.delete(row)
+        self.db.commit()
+
+    def set_default(self, user_id: str, provider_id: str) -> LLMProviderPublic:
+        if provider_id == SYSTEM_ENV_PROVIDER_ID:
+            self._clear_user_defaults(user_id)
+            self.db.commit()
+            sys_entry = self._build_system_env_public(is_default=True)
+            if sys_entry is None:
+                raise AppError("PROVIDER_NOT_FOUND", "系统环境变量未配置默认供应商。", 404)
+            return sys_entry
+
+        row = self._get_owned(user_id, provider_id)
+        self._clear_user_defaults(user_id)
+        row.is_default = True
+        self.db.commit()
+        self.db.refresh(row)
+        return self._to_public(row)
+
+    def resolve_runtime_llm(
+        self,
+        user_id: str,
+        *,
+        provider_id: str | None = None,
+        model: str | None = None,
+    ) -> tuple[LLMClient, str, str]:
+        """Resolve an LLMClient instance, active model name, and human-readable provider label."""
+        req_model = (model or "").strip()
+
+        if provider_id == SYSTEM_ENV_PROVIDER_ID:
+            chosen_model = req_model or self.settings.llm_model
+            client = LLMClient(self.settings, model=chosen_model)
+            return client, chosen_model, "系统默认 (.env)"
+
+        row: LLMProviderORM | None = None
+        if provider_id:
+            row = self._get_owned(user_id, provider_id)
+        else:
+            row = self.db.scalar(
+                select(LLMProviderORM).where(
+                    LLMProviderORM.user_id == user_id,
+                    LLMProviderORM.is_default.is_(True),
+                )
+            )
+
+        if row is not None:
+            chosen_model = req_model or row.default_model or (
+                row.models[0] if row.models else self.settings.llm_model
+            )
+            client = LLMClient(
+                self.settings,
+                provider_type=row.provider_type,
+                base_url=row.base_url,
+                api_key=row.api_key,
+                model=chosen_model,
+                disable_thinking=bool(row.disable_thinking),
+                allow_empty_key=_allows_empty_key(row.provider_type, row.base_url),
+            )
+            return client, chosen_model, row.name
+
+        chosen_model = req_model or self.settings.llm_model
+        return LLMClient(self.settings, model=chosen_model), chosen_model, "系统默认 (.env)"
+
+    def test_provider(
+        self, user_id: str, provider_id: str, *, model: str | None = None
+    ) -> LLMProviderTestResponse:
+        client, active_model, provider_name = self.resolve_runtime_llm(
+            user_id, provider_id=provider_id, model=model
+        )
+        if not client.is_configured:
+            return LLMProviderTestResponse(
+                ok=False,
+                message=f"供应商「{provider_name}」未配置 API Key。",
+                latency_ms=None,
+            )
+
+        t0 = time.perf_counter()
+        try:
+            text, _usage = client.chat_completion(
+                [{"role": "user", "content": "Reply with OK"}],
+                model=active_model,
+                temperature=0.0,
+                max_tokens=16,
+                thinking_depth="off",
+            )
+            latency_ms = int((time.perf_counter() - t0) * 1000)
+            preview = text.strip().replace("\n", " ")[:40]
+            return LLMProviderTestResponse(
+                ok=True,
+                message=f"连通成功（{active_model}）：{preview or 'OK'}",
+                latency_ms=latency_ms,
+            )
+        except httpx.HTTPStatusError as exc:
+            latency_ms = int((time.perf_counter() - t0) * 1000)
+            detail = exc.response.text[:160].strip()
+            return LLMProviderTestResponse(
+                ok=False,
+                message=f"HTTP {exc.response.status_code}: {detail or exc.response.reason_phrase}",
+                latency_ms=latency_ms,
+            )
+        except Exception as exc:
+            latency_ms = int((time.perf_counter() - t0) * 1000)
+            return LLMProviderTestResponse(
+                ok=False,
+                message=f"连接失败：{str(exc)[:160]}",
+                latency_ms=latency_ms,
+            )

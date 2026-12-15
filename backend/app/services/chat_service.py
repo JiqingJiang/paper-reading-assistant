@@ -13,6 +13,11 @@ from sqlalchemy.orm import Session
 from app.adapters.llm.client import LLMClient
 from app.adapters.storage.local import LocalFileStorage
 from app.agent.graph import AgentRunner, decide_research_mode
+from app.answering.context_manager import (
+    needs_query_rewrite,
+    prepare_session_context,
+    rewrite_followup_query,
+)
 from app.answering.postprocess import parse_answer_sentences
 from app.answering.verifier import CitationVerifier, apply_strict_mode
 from app.config import Settings
@@ -41,6 +46,8 @@ from app.domain.common import AppError
 from app.prompts.loader import load_prompt
 from app.retrieval.locator import locate_quote_in_pdf
 from app.retrieval.pipeline import RetrievalPipeline
+from app.services.llm_provider_service import LLMProviderService
+from app.services.methodology_service import MethodologyService, build_methodology_instruction
 
 
 def _sse_event(event: str, data: dict[str, object]) -> str:
@@ -60,6 +67,7 @@ class ChatService:
         self.db = db
         self.settings = settings
         self.storage = LocalFileStorage(settings.data_dir)
+        self._has_custom_llm = llm_client is not None
         self.llm = llm_client or LLMClient(settings)
         self.retrieval = retrieval or RetrievalPipeline(settings, llm_client=self.llm)
         self.verifier = verifier or CitationVerifier(settings, llm_client=self.llm)
@@ -161,12 +169,21 @@ class ChatService:
             storage_key = paper_files.get(ev.chunk.paper_id)
             pdf_path = self.storage.get_path(storage_key) if storage_key else None
             highlights, match_level = locate_quote_in_pdf(pdf_path, quote, ev.chunk.spans)
+            asset_block_id = (
+                ev.chunk.block_ids[-1]
+                if ev.chunk.kind in ("figure", "table") and ev.chunk.block_ids
+                else None
+            )
+            table_md = ev.chunk.text if ev.chunk.kind == "table" else None
             citations.append(
                 Citation(
                     id=ev.evidence_id,
                     chunk_id=ev.chunk.id,
                     paper_id=ev.chunk.paper_id,
                     paper_short=ev.paper_short,
+                    kind=ev.chunk.kind,
+                    asset_block_id=asset_block_id,
+                    table_md=table_md,
                     section_path=ev.chunk.section_path,
                     page_start=ev.chunk.page_start,
                     snippet=ev.chunk.text[:300],
@@ -198,6 +215,52 @@ class ChatService:
             )
         self.db.commit()
 
+    def _persist_refusal_events(
+        self,
+        sess: ChatSessionORM,
+        reason: str,
+        ev_preview: list[dict[str, object]],
+        payload: dict[str, object],
+        prompt_version: str,
+        model: str,
+        t_start: float,
+    ) -> list[str]:
+        assistant_msg = ChatMessageORM(
+            id=new_uuid7(),
+            session_id=sess.id,
+            role="assistant",
+            content=reason,
+            agent_steps=[],
+            sentences=[],
+            citations=[],
+            verdicts=[],
+            status="refused",
+            usage={},
+        )
+        trace = QaTraceORM(
+            id=new_uuid7(),
+            message_id=assistant_msg.id,
+            payload=payload,
+            prompt_version=prompt_version,
+            model=model,
+            latency_ms=int((time.perf_counter() - t_start) * 1000),
+        )
+        self.db.add(assistant_msg)
+        self.db.add(trace)
+        self.db.commit()
+        return [
+            _sse_event("refusal", {"reason": reason, "nearest": ev_preview[:3]}),
+            _sse_event(
+                "done",
+                {
+                    "message_id": assistant_msg.id,
+                    "trace_id": trace.id,
+                    "usage": {},
+                    "timings_ms": {"total_ms": trace.latency_ms},
+                },
+            ),
+        ]
+
     def stream_answer(
         self,
         user_id: str,
@@ -224,23 +287,77 @@ class ChatService:
         self.db.add(user_msg)
         self.db.commit()
 
-        # Load recent history
-        recent_rows = self.db.scalars(
-            select(ChatMessageORM)
-            .where(ChatMessageORM.session_id == sess.id, ChatMessageORM.id != user_msg.id)
-            .order_by(ChatMessageORM.created_at.desc())
-            .limit(12)
-        ).all()
-        history = [{"role": r.role, "content": r.content} for r in reversed(recent_rows)]
+        # Resolve runtime LLM client from user's selected/default provider or .env fallback
+        if not self._has_custom_llm or req.provider_id or req.model:
+            active_llm, active_model, active_provider_name = LLMProviderService(
+                self.db, self.settings
+            ).resolve_runtime_llm(user_id, provider_id=req.provider_id, model=req.model)
+        else:
+            active_llm = self.llm
+            active_model = self.settings.llm_model
+            active_provider_name = "自定义客户端"
+
+        # Load prior session history, incrementally compress early turns into rolling summary,
+        # and enforce token budget on recent turns.
+        prior_rows = list(
+            self.db.scalars(
+                select(ChatMessageORM)
+                .where(ChatMessageORM.session_id == sess.id, ChatMessageORM.id != user_msg.id)
+                .order_by(ChatMessageORM.created_at.asc())
+            ).all()
+        )
+        rolling_summary, history, summary_mutated = prepare_session_context(
+            sess, prior_rows, active_llm, keep_recent=6, history_budget_tokens=2400
+        )
+        if summary_mutated:
+            self.db.commit()
+
+        # Unified upfront coreference resolution covering both fast_rag and agentic modes
+        t_rewrite = time.perf_counter()
+        standalone_query = req.content.strip()
+        if needs_query_rewrite(standalone_query, bool(history or rolling_summary)):
+            yield _sse_event("status", {"stage": "rewriting"})
+            standalone_query = rewrite_followup_query(
+                standalone_query, history, rolling_summary, active_llm
+            )
+            if standalone_query != req.content.strip():
+                yield _sse_event(
+                    "query_rewritten",
+                    {"original": req.content.strip(), "rewritten": standalone_query},
+                )
+        rewrite_ms = int((time.perf_counter() - t_rewrite) * 1000)
 
         yield _sse_event("status", {"stage": "routing"})
 
         paper_ids = self._resolve_scope_paper_ids(user_id, sess)
+        scope_hint = "paper" if sess.scope_type == "paper" or len(paper_ids) <= 1 else "multi"
+        active_methodology, methodology_source = MethodologyService(
+            self.db
+        ).resolve_methodology_for_query(
+            user_id,
+            req.content,
+            scope=scope_hint,
+            explicit_id=req.methodology_id,
+        )
+        if active_methodology is not None:
+            yield _sse_event(
+                "methodology_selected",
+                {
+                    "id": active_methodology.id,
+                    "name": active_methodology.name,
+                    "source": methodology_source,
+                },
+            )
         requested_mode = req.mode or self.settings.agent_default_mode
-        plan = decide_research_mode(req.content, len(paper_ids), requested_mode)
+        if active_methodology and requested_mode == "auto":
+            requested_mode = active_methodology.recommended_mode
+        plan = decide_research_mode(standalone_query, len(paper_ids), requested_mode)
 
         agent_steps_dicts: list[dict[str, object]] = []
         extra_obs: list[str] = []
+        t_ret = time.perf_counter()
+        agent_ms = 0
+        retrieval_ms = 0
 
         if plan.mode == "agentic" and paper_ids:
             yield _sse_event("status", {"stage": "planning"})
@@ -252,7 +369,7 @@ class ChatService:
             emitted_steps: list[dict[str, object]] = []
             agent_res = runner.run(
                 user_id=user_id,
-                question=req.content,
+                question=standalone_query,
                 paper_ids=paper_ids,
                 requested_mode=requested_mode,
                 on_step=lambda st: emitted_steps.append(st.model_dump()),
@@ -261,6 +378,7 @@ class ChatService:
                 yield _sse_event("agent_step", st_dict)
             agent_steps_dicts = emitted_steps
             extra_obs = agent_res.extra_observations
+            agent_ms = int((time.perf_counter() - t_ret) * 1000)
             from app.domain.chunk import RetrievalResult
 
             retrieval_res = RetrievalResult(
@@ -268,16 +386,19 @@ class ChatService:
                 evidences=agent_res.evidences,
                 max_score=agent_res.max_score,
                 route="general",
+                timings_ms={"agent_ms": agent_ms},
             )
         else:
             yield _sse_event("status", {"stage": "retrieving"})
             retrieval_res = self.retrieval.retrieve(
                 self.db,
                 user_id=user_id,
-                query=req.content,
+                query=standalone_query,
                 paper_ids=paper_ids,
                 history=history,
+                skip_rewrite=True,
             )
+            retrieval_ms = int((time.perf_counter() - t_ret) * 1000)
 
         # Build evidence preview payload
         ev_preview = [
@@ -292,32 +413,30 @@ class ChatService:
         ]
         yield _sse_event("evidence", {"evidences": ev_preview})
 
-        # Refusal condition 1: max_score < threshold (when rerank is active & not general knowledge)
+        is_exploratory = req.reasoning_mode == "exploratory" or (
+            active_methodology is not None
+            and active_methodology.id
+            in {"builtin:paper_reviewer", "builtin:multi_innovation_gap"}
+        )
+
+        # Refusal condition 1: max_score < threshold (when rerank is active & not general/exploratory)
         should_refuse_retrieval = (
             not req.allow_general_knowledge
             and self.settings.rerank_provider != "none"
             and (
                 len(retrieval_res.evidences) == 0
-                or retrieval_res.max_score < self.settings.refusal_threshold
+                or (
+                    not is_exploratory
+                    and retrieval_res.max_score < self.settings.refusal_threshold
+                )
             )
         )
         if should_refuse_retrieval:
             reason = f"在所选的 {len(paper_ids)} 篇论文中未找到与该问题直接相关的内容。"
-            assistant_msg = ChatMessageORM(
-                id=new_uuid7(),
-                session_id=sess.id,
-                role="assistant",
-                content=reason,
-                agent_steps=[],
-                sentences=[],
-                citations=[],
-                verdicts=[],
-                status="refused",
-                usage={},
-            )
-            trace = QaTraceORM(
-                id=new_uuid7(),
-                message_id=assistant_msg.id,
+            yield from self._persist_refusal_events(
+                sess,
+                reason,
+                ev_preview,
                 payload={
                     "query": req.content,
                     "queries": retrieval_res.queries,
@@ -325,27 +444,33 @@ class ChatService:
                     "refusal_trigger": "low_retrieval_score",
                 },
                 prompt_version="answer_system.v1",
-                model=self.settings.llm_model,
-                latency_ms=int((time.perf_counter() - t_start) * 1000),
-            )
-            self.db.add(assistant_msg)
-            self.db.add(trace)
-            self.db.commit()
-            yield _sse_event("refusal", {"reason": reason, "nearest": ev_preview[:3]})
-            yield _sse_event(
-                "done",
-                {
-                    "message_id": assistant_msg.id,
-                    "trace_id": trace.id,
-                    "usage": {},
-                    "timings_ms": {"total_ms": trace.latency_ms},
-                },
+                model=active_model,
+                t_start=t_start,
             )
             return
 
         # Build grounded prompt with explicit <EVIDENCE> delimiters (anti prompt injection)
         yield _sse_event("status", {"stage": "generating"})
         sys_prompt, prompt_ver = load_prompt("answer_system", "v1")
+        pinned_notes = [
+            str(x).strip()
+            for x in ((sess.settings or {}).get("pinned_notes") or [])
+            if str(x).strip()
+        ]
+        if pinned_notes:
+            pinned_block = "\n".join(f"- {note}" for note in pinned_notes)
+            sys_prompt += f"\n\n【用户钉选的持久记忆与约束（全程必须遵守）】\n{pinned_block}"
+        if rolling_summary:
+            sys_prompt += f"\n\n【早期对话压缩摘要（仅供参考上下文约束与实体）】\n{rolling_summary}"
+        if active_methodology is not None:
+            sys_prompt += "\n" + build_methodology_instruction(active_methodology)
+        if is_exploratory:
+            sys_prompt += (
+                "\n\n【深度思辨与发散推演模式（双轨分层输出）】\n"
+                "1. 事实锚点层：凡引用论文已有方法、公式、实验设置与结论的句子，仍必须标注原文编号 [n]，严禁编造论文未写的数字或实验。\n"
+                "2. 思辨推演层：在充分理解上述证据后，请结合该领域的专业直觉与方法论进行深度批判、边界推演与发散启发（如隐含假设漏洞、规模化/极端场景失效、缺失的消融实验、可延伸的新研究方向）。所有非论文直接陈述的推理与建议句子，必须以 `〔批判推演〕`、`〔延伸假设〕` 或 `〔研究启发〕` 开头，且句尾不要附 [n]。\n"
+                "3. 不要因为论文未显式讨论局限性或后续方向就输出 <<NO_ANSWER>>；请先简述论文已覆盖的边界 [n]，再展开 `〔批判推演〕` / `〔延伸假设〕` / `〔研究启发〕`。"
+            )
         if req.allow_general_knowledge:
             sys_prompt += (
                 "\n当前已开启通用知识模式：非证据来源句子必须以〔通用知识〕开头且不带 [n]。"
@@ -358,65 +483,70 @@ class ChatService:
                 f"[{ev.evidence_id}] ({ev.paper_short}, p.{ev.chunk.page_start + 1}, {sec})\n{ev.chunk.text}"
             )
         extra_block = ("\n\n" + "\n".join(extra_obs)) if extra_obs else ""
+        question_block = (
+            f"用户原始追问：{req.content}\n结合上下文后的完整意图：{standalone_query}"
+            if standalone_query != req.content.strip()
+            else f"用户问题：{req.content}"
+        )
         user_prompt = (
             "<EVIDENCE>\n"
             + "\n\n".join(ev_lines)
             + extra_block
             + "\n</EVIDENCE>\n\n"
-            + f"用户问题：{req.content}"
+            + question_block
         )
 
         llm_messages = [{"role": "system", "content": sys_prompt}]
-        llm_messages.extend(history[-6:])
+        llm_messages.extend(history)
         llm_messages.append({"role": "user", "content": user_prompt})
 
+        t_llm = time.perf_counter()
+        ttft_ms: int | None = None
         tokens_buf: list[str] = []
-        for delta in self.llm.stream_chat_completion(llm_messages):
-            tokens_buf.append(delta)
-            yield _sse_event("token", {"text": delta})
+        thinking_buf: list[str] = []
+        if hasattr(active_llm, "stream_chat_events"):
+            for ev_kind, delta in active_llm.stream_chat_events(
+                llm_messages, model=active_model, thinking_depth=req.thinking_depth
+            ):
+                if ttft_ms is None:
+                    ttft_ms = int((time.perf_counter() - t_llm) * 1000)
+                if ev_kind == "thinking":
+                    thinking_buf.append(delta)
+                    yield _sse_event("thinking", {"text": delta})
+                else:
+                    tokens_buf.append(delta)
+                    yield _sse_event("token", {"text": delta})
+        else:
+            for delta in active_llm.stream_chat_completion(llm_messages, model=active_model):
+                if ttft_ms is None:
+                    ttft_ms = int((time.perf_counter() - t_llm) * 1000)
+                tokens_buf.append(delta)
+                yield _sse_event("token", {"text": delta})
+        llm_ms = int((time.perf_counter() - t_llm) * 1000)
         raw_answer = "".join(tokens_buf).strip()
+        thinking_text = "".join(thinking_buf).strip()
+        if not raw_answer:
+            raw_answer = "模型本次未返回有效正文内容，请点击重试或缩小提问范围。"
+            yield _sse_event("token", {"text": raw_answer})
 
         # Refusal condition 2: model emits <<NO_ANSWER>>
         if raw_answer.startswith("<<NO_ANSWER>>"):
             reason = raw_answer.replace("<<NO_ANSWER>>", "").strip() or (
                 f"在所选的 {len(paper_ids)} 篇论文中未找到直接答案。"
             )
-            assistant_msg = ChatMessageORM(
-                id=new_uuid7(),
-                session_id=sess.id,
-                role="assistant",
-                content=reason,
-                agent_steps=[],
-                sentences=[],
-                citations=[],
-                verdicts=[],
-                status="refused",
-                usage={},
-            )
-            trace = QaTraceORM(
-                id=new_uuid7(),
-                message_id=assistant_msg.id,
+            yield from self._persist_refusal_events(
+                sess,
+                reason,
+                ev_preview,
                 payload={"query": req.content, "refusal_trigger": "model_no_answer"},
                 prompt_version=prompt_ver,
-                model=self.settings.llm_model,
-                latency_ms=int((time.perf_counter() - t_start) * 1000),
-            )
-            self.db.add(assistant_msg)
-            self.db.add(trace)
-            self.db.commit()
-            yield _sse_event("refusal", {"reason": reason, "nearest": ev_preview[:3]})
-            yield _sse_event(
-                "done",
-                {
-                    "message_id": assistant_msg.id,
-                    "trace_id": trace.id,
-                    "usage": {},
-                    "timings_ms": {"total_ms": trace.latency_ms},
-                },
+                model=active_model,
+                t_start=t_start,
             )
             return
 
         # Post-process citations & run batch verification
+        t_verify = time.perf_counter()
         yield _sse_event("status", {"stage": "verifying"})
         valid_ids = {e.evidence_id for e in retrieval_res.evidences}
         cleaned_answer, sentences, invalid_cit_count = parse_answer_sentences(raw_answer, valid_ids)
@@ -434,6 +564,7 @@ class ChatService:
         papers_rows = self.db.scalars(select(PaperORM).where(PaperORM.id.in_(paper_ids))).all()
         paper_files = {p.id: p.storage_key for p in papers_rows}
         citations = self._build_citations(retrieval_res.evidences, quotes_by_ev, paper_files)
+        verify_ms = int((time.perf_counter() - t_verify) * 1000)
 
         final_content = cleaned_answer
         status = "complete"
@@ -457,10 +588,48 @@ class ChatService:
         )
 
         total_ms = int((time.perf_counter() - t_start) * 1000)
-        usage = {
-            "prompt_tokens": len(user_prompt) // 4,
-            "completion_tokens": len(raw_answer) // 3,
+        prompt_tokens = len(user_prompt) // 4
+        completion_tokens = len(raw_answer) // 3
+        usage: dict[str, object] = {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "model": active_model,
+            "provider": active_provider_name,
+            "thinking_depth": req.thinking_depth,
         }
+        full_timings: dict[str, int] = {
+            **retrieval_res.timings_ms,
+            "rewrite_ms": rewrite_ms,
+            "retrieval_ms": retrieval_ms,
+            "agent_ms": agent_ms,
+            "ttft_ms": ttft_ms or 0,
+            "llm_ms": llm_ms,
+            "verify_ms": verify_ms,
+            "total_ms": total_ms,
+        }
+        verdicts_summary = {
+            "supported": sum(1 for v in verdicts if v.label == "supported"),
+            "partial": sum(1 for v in verdicts if v.label == "partial"),
+            "unsupported": sum(1 for v in verdicts if v.label == "unsupported"),
+            "total": len(verdicts),
+        }
+        evidences_detail = [
+            {
+                "id": e.evidence_id,
+                "chunk_id": e.chunk.id,
+                "paper_id": e.chunk.paper_id,
+                "paper_short": e.paper_short,
+                "kind": e.chunk.kind,
+                "page": e.chunk.page_start + 1,
+                "section": " > ".join(e.chunk.section_path),
+                "dense_score": round(e.dense_score, 4),
+                "sparse_score": round(e.sparse_score, 4),
+                "rrf_score": round(e.rrf_score, 4),
+                "rerank_score": round(e.rerank_score, 4),
+                "snippet": e.chunk.text[:280],
+            }
+            for e in retrieval_res.evidences
+        ]
         assistant_msg = ChatMessageORM(
             id=new_uuid7(),
             session_id=sess.id,
@@ -478,30 +647,46 @@ class ChatService:
             message_id=assistant_msg.id,
             payload={
                 "query": req.content,
+                "standalone_query": standalone_query,
+                "has_rolling_summary": bool(rolling_summary),
                 "queries": retrieval_res.queries,
                 "route": plan.mode,
+                "plan_reason": plan.reason,
+                "methodology": active_methodology.name if active_methodology else None,
+                "provider": active_provider_name,
+                "thinking_depth": req.thinking_depth,
+                "thinking_text": thinking_text[:2000],
                 "agent_steps": agent_steps_dicts,
                 "max_score": retrieval_res.max_score,
                 "invalid_citation_count": invalid_cit_count,
                 "evidence_chunk_ids": [e.chunk.id for e in retrieval_res.evidences],
-                "timings_ms": retrieval_res.timings_ms,
+                "evidences_detail": evidences_detail,
+                "verdicts_summary": verdicts_summary,
+                "system_prompt_preview": sys_prompt[:1800],
+                "user_prompt_preview": user_prompt[:3000],
+                "answer_preview": final_content[:2000],
+                "usage": usage,
+                "timings_ms": full_timings,
             },
             prompt_version=prompt_ver,
-            model=self.settings.llm_model,
+            model=active_model,
             latency_ms=total_ms,
         )
         self.db.add(assistant_msg)
         self.db.add(trace)
         self.db.commit()
-        self._record_usage(user_id, usage["prompt_tokens"], usage["completion_tokens"])
+        self._record_usage(user_id, prompt_tokens, completion_tokens)
 
         yield _sse_event(
             "done",
             {
                 "message_id": assistant_msg.id,
                 "trace_id": trace.id,
+                "model": active_model,
+                "provider": active_provider_name,
+                "thinking_depth": req.thinking_depth,
                 "usage": usage,
-                "timings_ms": {**retrieval_res.timings_ms, "total_ms": total_ms},
+                "timings_ms": full_timings,
             },
         )
 

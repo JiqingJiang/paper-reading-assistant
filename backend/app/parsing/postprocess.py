@@ -673,24 +673,176 @@ def p11_expand_table_grid(blocks: list[Block]) -> list[Block]:
     return out
 
 
+_COVER_NOISE_RE = re.compile(
+    r"^(?:中图分类号|单位代码|学校代码|分类号|密\s*级|UDC|学\s*号|硕\s*士\s*(?:专业)?学位论文|博\s*士\s*学位论文|学位论文)\b",
+    re.IGNORECASE,
+)
+_CN_TITLE_LABEL_RE = re.compile(r"^(?:论文)?题\s*目\s*[:：]?\s*(.+)")
+_CN_COVER_STOP_RE = re.compile(
+    r"^(?:学科专业|专业或领域|工程领域|研究方向|专业硕士生|硕士生|博士生|研究生|作\s*者|指导教师|现场导师|导师|学院|日期|二[〇○零一二三四五六七八九]{3}年)"
+)
+_CN_AUTHOR_RE = re.compile(
+    r"^(?:专业)?(?:硕士|博士)?(?:研究)?生\s*[:：]?\s*([\u4e00-\u9fff]{2,5})$|^作\s*者(?:姓名)?\s*[:：]?\s*([\u4e00-\u9fff]{2,5})$"
+)
+_CN_YEAR_RE = re.compile(r"([二一][〇○零O0-9一二三四五六七八九]{3})\s*年")
+_CN_DIGIT_MAP = str.maketrans("〇○零O一二三四五六七八九", "0000123456789")
+_ACM_REF_RE = re.compile(
+    r"ACM\s+Reference\s+Format:\s*([^.\n]+)\.\s*((?:19|20)\d{2})\.", re.IGNORECASE
+)
+_VENUE_PATTERNS = (
+    re.compile(r"(博士学位论文|硕士专业学位论文|硕士学位论文)"),
+    re.compile(
+        r"\b((?:ICCAD|DAC|DATE|ASP-?DAC|NeurIPS|ICML|ICLR|CVPR|ICCV|ECCV|ACL|EMNLP|NAACL|AAAI|IJCAI|SIGMOD|VLDB|KDD|WWW|OSDI|SOSP|ISCA|MICRO|HPCA|ISSCC)\s*['’]?\d{2,4})\b"
+    ),
+    re.compile(r"\b((?:IEEE|ACM)\s+Transactions\s+on\s+[A-Za-z][A-Za-z\s&-]{3,55})\b"),
+    re.compile(r"\bProceedings\s+of\s+(?:the\s+)?([A-Za-z0-9][A-Za-z0-9\s&'-]{5,65})"),
+)
+_EN_AFFIL_STOP_RE = re.compile(
+    r"\b(?:University|Dept\.?|Department|School|Institute|College|Laboratory|Lab|SSSLab|SoMaS|Center|Centre|Academy|Corp\.?|Inc\.?|Co\.?|Ltd\.?|China|USA|UK|Germany|Japan)\b|@",
+    re.IGNORECASE,
+)
+_EN_PERSON_RE = re.compile(r"^([A-Z][a-zA-Z'-]+(?:\s+[A-Z]\.?)?\s+[A-Z][a-zA-Z'-]+)")
+
+
+def _parse_cn_year(text: str) -> int | None:
+    m = _CN_YEAR_RE.search(text)
+    if not m:
+        return None
+    digits = m.group(1).translate(_CN_DIGIT_MAP)
+    if digits.isdigit():
+        val = int(digits)
+        if 1950 <= val <= 2039:
+            return val
+    return None
+
+
+def _extract_authors(first_two_pages: list[Block]) -> list[str]:
+    authors: list[str] = []
+
+    # 1) Chinese thesis cover lines
+    for b in first_two_pages[:20]:
+        t = re.sub(r"\s+", " ", b.text.strip())
+        m = _CN_AUTHOR_RE.match(t)
+        if m:
+            name = (m.group(1) or m.group(2) or "").strip()
+            if name and name not in authors:
+                authors.append(name)
+    if authors:
+        return authors
+
+    # 2) ACM Reference Format block
+    head_text = "\n".join(b.text for b in first_two_pages[:25])
+    acm_m = _ACM_REF_RE.search(head_text)
+    if acm_m:
+        raw_names = re.sub(r"\band\b", ",", acm_m.group(1))
+        for part in raw_names.split(","):
+            name = part.strip()
+            if 3 <= len(name) <= 40 and re.search(r"[A-Za-z]", name) and name not in authors:
+                authors.append(name)
+        if authors:
+            return authors
+
+    # 3) English author blocks on page 0 between TITLE and Abstract
+    p0_blocks = [b for b in first_two_pages if b.spans[0].page == 0]
+    seen_title = False
+    for b in p0_blocks[:20]:
+        if b.type == BlockType.TITLE:
+            seen_title = True
+            continue
+        if not seen_title:
+            continue
+        t = b.text.strip()
+        if b.type in {BlockType.ABSTRACT, BlockType.KEYWORDS} or _ABSTRACT_HEAD_RE.match(t):
+            break
+        if len(t) > 160:
+            continue
+        affil_m = _EN_AFFIL_STOP_RE.search(t)
+        prefix = t[: affil_m.start()].strip(" ,;·•*") if affil_m else t
+        if not prefix:
+            continue
+        for cand in re.split(r"[,;]|\band\b", prefix):
+            pm = _EN_PERSON_RE.match(cand.strip())
+            if pm:
+                name = pm.group(1).strip()
+                if not _EN_AFFIL_STOP_RE.search(name) and name not in authors:
+                    authors.append(name)
+    return authors[:12]
+
+
+def _extract_venue(all_first_two_pages: list[Block]) -> str | None:
+    text = "\n".join(b.text for b in all_first_two_pages)
+    for pat in _VENUE_PATTERNS:
+        m = pat.search(text)
+        if m:
+            return re.sub(r"\s+", " ", m.group(1)).strip(" ,.;:")
+    return None
+
+
 def p13_extract_metadata(blocks: list[Block], fallback_title: str | None = None) -> PaperMetadata:
-    """P13: Extract title, title_alt (bilingual), abstract, abstract_alt, keywords, year, DOI."""
+    """P13: Extract title, title_alt (bilingual), authors, year, venue, abstract, keywords, DOI."""
     active = sorted([b for b in blocks if b.type not in EXCLUDED_TYPES], key=lambda b: b.order)
     first_two_pages = [b for b in active if b.spans[0].page <= 1]
+    all_first_two_pages = [b for b in blocks if b.spans and b.spans[0].page <= 1]
 
-    titles = [
-        b.text.strip() for b in first_two_pages if b.type == BlockType.TITLE and b.text.strip()
+    p0_titles = [
+        b for b in first_two_pages if b.type == BlockType.TITLE and b.text.strip()
     ]
-    title = titles[0] if titles else None
-    title_alt = titles[1] if len(titles) > 1 else None
+    title: str | None = None
+    title_alt: str | None = None
+
+    if p0_titles:
+        groups: list[list[Block]] = [[p0_titles[0]]]
+        for tb in p0_titles[1:]:
+            prev = groups[-1][-1]
+            same_page = tb.spans[0].page == prev.spans[0].page
+            consecutive = (tb.order - prev.order) <= 1
+            same_lang = detect_text_lang(tb.text) == detect_text_lang(prev.text)
+            if same_page and consecutive and same_lang:
+                groups[-1].append(tb)
+            else:
+                groups.append([tb])
+
+        def _join_title_group(grp: list[Block]) -> str:
+            joined = grp[0].text.strip()
+            for nxt in grp[1:]:
+                nt = nxt.text.strip()
+                sep = "" if (_CJK_RE.search(joined[-1:]) and _CJK_RE.search(nt[:1])) else " "
+                joined = joined + sep + nt
+            return joined
+
+        title = _join_title_group(groups[0])
+        if len(groups) > 1:
+            title_alt = _join_title_group(groups[1])
 
     if title is None and first_two_pages:
-        for b in first_two_pages[:5]:
+        for idx, b in enumerate(first_two_pages[:15]):
+            t = b.text.strip()
+            m = _CN_TITLE_LABEL_RE.match(t)
+            if m:
+                parts = [m.group(1).strip()]
+                for nxt in first_two_pages[idx + 1 : idx + 3]:
+                    nt = nxt.text.strip()
+                    if (
+                        not nt
+                        or _CN_COVER_STOP_RE.match(nt)
+                        or _COVER_NOISE_RE.match(nt)
+                        or len(nt) > 60
+                    ):
+                        break
+                    parts.append(nt)
+                title = "".join(parts)
+                break
+
+    if title is None and first_two_pages:
+        for b in first_two_pages[:10]:
+            t = b.text.strip()
             if (
                 b.type in {BlockType.HEADING, BlockType.PARAGRAPH}
-                and 5 <= len(b.text.strip()) <= 200
+                and 5 <= len(t) <= 200
+                and not _COVER_NOISE_RE.match(t)
+                and not _CN_COVER_STOP_RE.match(t)
             ):
-                title = b.text.strip()
+                title = t
                 break
     if title is None:
         title = fallback_title
@@ -720,10 +872,17 @@ def p13_extract_metadata(blocks: list[Block], fallback_title: str | None = None)
             raw_kw = _KEYWORDS_HEAD_RE.sub("", b.text.strip())
             keywords.extend([k.strip() for k in re.split(r"[;,；，、]", raw_kw) if k.strip()])
 
-    full_head_text = "\n".join(b.text for b in first_two_pages[:20])
+    full_head_text = "\n".join(b.text for b in all_first_two_pages[:30])
     doi_m = _DOI_RE.search(full_head_text)
     arxiv_m = _ARXIV_RE.search(full_head_text)
-    year_m = _YEAR_RE.search(full_head_text)
+    year_val = _parse_cn_year(full_head_text)
+    if year_val is None:
+        year_m = _YEAR_RE.search(full_head_text)
+        if year_m:
+            year_val = int(year_m.group(1))
+
+    authors = _extract_authors(first_two_pages)
+    venue = _extract_venue(all_first_two_pages[:40])
 
     doc_lang_raw = detect_text_lang(" ".join(b.text for b in active[:30]))
     doc_lang: Literal["zh", "en", "mixed"] = "en" if doc_lang_raw == "other" else doc_lang_raw
@@ -731,8 +890,9 @@ def p13_extract_metadata(blocks: list[Block], fallback_title: str | None = None)
     return PaperMetadata(
         title=title,
         title_alt=title_alt,
-        authors=[],
-        year=int(year_m.group(1)) if year_m else None,
+        authors=authors,
+        year=year_val,
+        venue=venue,
         doi=doi_m.group(1) if doi_m else None,
         arxiv_id=arxiv_m.group(1) if arxiv_m else None,
         abstract=abstract,

@@ -13,8 +13,6 @@ export type ParseQuality = components["schemas"]["ParseQuality"];
 export type ChatSessionPublic = components["schemas"]["ChatSessionPublic"];
 export type ChatMessagePublic = components["schemas"]["ChatMessagePublic"];
 export type PaperCardPublic = components["schemas"]["PaperCardPublic"];
-export type CompareTablePublic = components["schemas"]["CompareTablePublic"];
-export type ReviewDraftPublic = components["schemas"]["ReviewDraftPublic"];
 export type NotePublic = components["schemas"]["NotePublic"];
 
 export interface CitationSpan {
@@ -27,6 +25,9 @@ export interface CitationItem {
   chunk_id: string;
   paper_id: string;
   paper_short: string;
+  kind?: "text" | "abstract" | "table" | "figure" | "equation_context";
+  asset_block_id?: string | null;
+  table_md?: string | null;
   section_path?: string[];
   page_start?: number;
   snippet: string;
@@ -46,6 +47,47 @@ export interface SentenceVerdictItem {
   label: "supported" | "partial" | "unsupported" | "uncited" | "unverified" | "not_required";
   quotes: Array<Record<string, unknown>>;
   reason?: string | null;
+}
+
+export interface MethodologyStep {
+  title: string;
+  question: string;
+}
+
+export interface MethodologyPublic {
+  id: string;
+  name: string;
+  scope: "paper" | "multi" | "both";
+  description: string;
+  default_prompt: string;
+  recommended_mode: "auto" | "fast" | "agentic";
+  steps: MethodologyStep[];
+  system_hint: string;
+  is_builtin: boolean;
+}
+
+export interface LLMProviderPublic {
+  id: string;
+  name: string;
+  provider_type: string;
+  base_url: string;
+  has_api_key: boolean;
+  api_key_masked: string;
+  models: string[];
+  default_model: string;
+  disable_thinking: boolean;
+  is_default: boolean;
+  is_system_env: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export type ThinkingDepth = "off" | "low" | "medium" | "high";
+
+export interface LLMProviderTestResponse {
+  ok: boolean;
+  message: string;
+  latency_ms?: number | null;
 }
 
 export class ApiClientError extends Error {
@@ -172,9 +214,23 @@ export const api = {
     return apiRequest<PaperUploadBatchResponse>("/papers", { method: "POST", body: fd });
   },
   deletePaper: (paperId: string) => apiRequest<void>(`/papers/${paperId}`, { method: "DELETE" }),
+  updatePaper: (
+    paperId: string,
+    payload: {
+      title?: string | null;
+      authors?: string[];
+      year?: number | null;
+      venue?: string | null;
+      doi?: string | null;
+      tags?: string[];
+    }
+  ) =>
+    apiRequest<PaperSummary>(`/papers/${paperId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
   getPaper: (paperId: string) => apiRequest<PaperSummary>(`/papers/${paperId}`),
   getParsedDocument: (paperId: string) => apiRequest<ParsedDocument>(`/papers/${paperId}/parsed`),
-  getPaperQuality: (paperId: string) => apiRequest<ParseQuality>(`/papers/${paperId}/quality`),
   fetchPageImageBlobUrl: async (paperId: string, pageIndex: number): Promise<string> => {
     const token = useAuthStore.getState().accessToken;
     const headers = new Headers();
@@ -187,6 +243,21 @@ export const api = {
     const blob = await res.blob();
     return URL.createObjectURL(blob);
   },
+  fetchBlockImageBlobUrl: async (paperId: string, blockId: string): Promise<string> => {
+    const token = useAuthStore.getState().accessToken;
+    const headers = new Headers();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    const res = await fetch(
+      `/api/papers/${paperId}/blocks/${encodeURIComponent(blockId)}/image`,
+      {
+        headers,
+        credentials: "include",
+      }
+    );
+    if (!res.ok) throw new Error("加载论文图表图像失败");
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  },
   reparsePaper: (paperId: string, tier: "fast" | "standard" | "high" = "high") =>
     apiRequest(`/papers/${paperId}/reparse`, { method: "POST", body: JSON.stringify({ tier }) }),
   listCollections: () => apiRequest<CollectionPublic[]>("/collections"),
@@ -196,8 +267,6 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ name, description }),
     }),
-  deleteCollection: (id: string) =>
-    apiRequest<void>(`/collections/${id}`, { method: "DELETE" }),
   addPapersToCollection: (collectionId: string, paperIds: string[]) =>
     apiRequest(`/collections/${collectionId}/papers`, {
       method: "POST",
@@ -216,6 +285,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  updateChatSession: (sessionId: string, payload: { title?: string; settings?: Record<string, unknown> }) =>
+    apiRequest<ChatSessionPublic>(`/chat/sessions/${sessionId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteChatSession: (sessionId: string) =>
+    apiRequest<void>(`/chat/sessions/${sessionId}`, { method: "DELETE" }),
   listChatMessages: (sessionId: string) =>
     apiRequest<ChatMessagePublic[]>(`/chat/sessions/${sessionId}/messages`),
   submitFeedback: (
@@ -230,39 +306,69 @@ export const api = {
   getPaperCard: (paperId: string) => apiRequest<PaperCardPublic>(`/papers/${paperId}/card`),
   regeneratePaperCard: (paperId: string) =>
     apiRequest<PaperCardPublic>(`/papers/${paperId}/card/regenerate`, { method: "POST" }),
-  importPaper: (payload: { arxiv_id?: string; doi?: string }) =>
-    apiRequest<PaperSummary>("/papers/import", { method: "POST", body: JSON.stringify(payload) }),
-  listCompares: () => apiRequest<CompareTablePublic[]>("/compare"),
-  createCompare: (payload: { title: string; paper_ids: string[]; dimensions?: string[] }) =>
-    apiRequest<CompareTablePublic>("/compare", { method: "POST", body: JSON.stringify(payload) }),
-  updateCompareCell: (compareId: string, payload: { paper_id: string; dimension: string; value: string }) =>
-    apiRequest<CompareTablePublic>(`/compare/${compareId}/cells`, {
-      method: "PATCH",
-      body: JSON.stringify(payload),
-    }),
-  regenerateCompareCell: (compareId: string, payload: { paper_id: string; dimension: string }) =>
-    apiRequest<CompareTablePublic>(`/compare/${compareId}/cells/regenerate`, {
+  listMethodologies: (scope: "all" | "paper" | "multi" = "all") =>
+    apiRequest<MethodologyPublic[]>(`/methodologies?scope=${scope}`),
+  createMethodology: (payload: {
+    name: string;
+    scope: "paper" | "multi" | "both";
+    description?: string;
+    default_prompt?: string;
+    recommended_mode?: "auto" | "fast" | "agentic";
+    steps: MethodologyStep[];
+    system_hint?: string;
+  }) =>
+    apiRequest<MethodologyPublic>("/methodologies", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  listReviews: () => apiRequest<ReviewDraftPublic[]>("/reviews"),
-  createReview: (payload: { topic: string; paper_ids?: string[]; collection_id?: string; citation_style?: "gbt7714" | "apa" }) =>
-    apiRequest<ReviewDraftPublic>("/reviews", { method: "POST", body: JSON.stringify(payload) }),
-  updateReviewOutline: (reviewId: string, outline: Array<Record<string, unknown>>, citationStyle?: "gbt7714" | "apa") =>
-    apiRequest<ReviewDraftPublic>(`/reviews/${reviewId}/outline`, {
-      method: "PUT",
-      body: JSON.stringify({ outline, citation_style: citationStyle }),
+  updateMethodology: (
+    id: string,
+    payload: Partial<{
+      name: string;
+      scope: "paper" | "multi" | "both";
+      description: string;
+      default_prompt: string;
+      recommended_mode: "auto" | "fast" | "agentic";
+      steps: MethodologyStep[];
+      system_hint: string;
+    }>
+  ) =>
+    apiRequest<MethodologyPublic>(`/methodologies/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
     }),
-  generateReviewDraft: (reviewId: string) =>
-    apiRequest<ReviewDraftPublic>(`/reviews/${reviewId}/draft`, { method: "POST" }),
-  listNotes: (params?: { paper_id?: string; q?: string }) => {
+  deleteMethodology: (id: string) =>
+    apiRequest<void>(`/methodologies/${id}`, { method: "DELETE" }),
+  listNotes: (params?: { paper_id?: string; collection_id?: string; q?: string }) => {
     const qs = new URLSearchParams();
     if (params?.paper_id) qs.set("paper_id", params.paper_id);
+    if (params?.collection_id) qs.set("collection_id", params.collection_id);
     if (params?.q) qs.set("q", params.q);
     return apiRequest<NotePublic[]>(`/notes${qs.toString() ? `?${qs.toString()}` : ""}`);
   },
-  createNote: (payload: { paper_id?: string; source_type?: string; content_md: string; tags?: string[] }) =>
+  createNote: (payload: {
+    paper_id?: string | null;
+    collection_id?: string | null;
+    source_type?: "qa" | "highlight" | "manual";
+    source_ref?: Record<string, unknown>;
+    content_md: string;
+    tags?: string[];
+  }) =>
     apiRequest<NotePublic>("/notes", { method: "POST", body: JSON.stringify(payload) }),
+  updateNote: (
+    noteId: string,
+    payload: {
+      content_md?: string;
+      tags?: string[];
+      paper_id?: string | null;
+      collection_id?: string | null;
+      source_ref?: Record<string, unknown>;
+    }
+  ) =>
+    apiRequest<NotePublic>(`/notes/${noteId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
   deleteNote: (noteId: string) => apiRequest<void>(`/notes/${noteId}`, { method: "DELETE" }),
   downloadAuthedFile: async (path: string, filename: string) => {
     const token = useAuthStore.getState().accessToken;
@@ -278,13 +384,63 @@ export const api = {
     a.click();
     URL.revokeObjectURL(url);
   },
+  listLlmProviders: () => apiRequest<LLMProviderPublic[]>("/llm-providers"),
+  createLlmProvider: (payload: {
+    name: string;
+    provider_type: string;
+    base_url: string;
+    api_key: string;
+    models: string[];
+    default_model?: string;
+    disable_thinking?: boolean;
+    is_default?: boolean;
+  }) =>
+    apiRequest<LLMProviderPublic>("/llm-providers", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateLlmProvider: (
+    providerId: string,
+    payload: Partial<{
+      name: string;
+      provider_type: string;
+      base_url: string;
+      api_key: string;
+      models: string[];
+      default_model: string;
+      disable_thinking: boolean;
+      is_default: boolean;
+    }>
+  ) =>
+    apiRequest<LLMProviderPublic>(`/llm-providers/${encodeURIComponent(providerId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteLlmProvider: (providerId: string) =>
+    apiRequest<void>(`/llm-providers/${encodeURIComponent(providerId)}`, {
+      method: "DELETE",
+    }),
+  setDefaultLlmProvider: (providerId: string) =>
+    apiRequest<LLMProviderPublic>(`/llm-providers/${encodeURIComponent(providerId)}/default`, {
+      method: "POST",
+    }),
+  testLlmProvider: (providerId: string, model?: string) =>
+    apiRequest<LLMProviderTestResponse>(`/llm-providers/${encodeURIComponent(providerId)}/test`, {
+      method: "POST",
+      body: JSON.stringify({ model: model || null }),
+    }),
   streamChatMessage: async (
     sessionId: string,
     payload: {
       content: string;
       mode?: "auto" | "fast" | "agentic";
+      reasoning_mode?: "grounded" | "exploratory";
       strict?: boolean;
       allow_general_knowledge?: boolean;
+      methodology_id?: string;
+      provider_id?: string;
+      model?: string;
+      thinking_depth?: ThinkingDepth;
     },
     onEvent: (event: string, data: Record<string, unknown>) => void
   ): Promise<void> => {

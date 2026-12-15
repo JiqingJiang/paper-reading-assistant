@@ -69,23 +69,27 @@ class IndexingPipeline:
         model = self.embedding.model
         keys = [hashlib.sha256(f"{model}:{t}".encode()).hexdigest() for t in texts]
         vectors: list[list[float] | None] = [None] * len(texts)
-        missing_indices: list[int] = []
+        missing_by_key: dict[str, tuple[str, list[int]]] = {}
 
         for idx, k in enumerate(keys):
             cached = db.get(EmbeddingCacheORM, (k, model))
             if cached is not None:
                 vectors[idx] = _unpack_vector(cached.vector)
+            elif k in missing_by_key:
+                missing_by_key[k][1].append(idx)
             else:
-                missing_indices.append(idx)
+                missing_by_key[k] = (texts[idx], [idx])
 
-        if missing_indices:
-            missing_texts = [texts[i] for i in missing_indices]
-            computed = self.embedding.embed_texts(missing_texts)
-            for idx, vec in zip(missing_indices, computed, strict=True):
-                vectors[idx] = vec
+        if missing_by_key:
+            unique_keys = list(missing_by_key.keys())
+            unique_texts = [missing_by_key[k][0] for k in unique_keys]
+            computed = self.embedding.embed_texts(unique_texts)
+            for k, vec in zip(unique_keys, computed, strict=True):
+                for idx in missing_by_key[k][1]:
+                    vectors[idx] = vec
                 db.merge(
                     EmbeddingCacheORM(
-                        key=keys[idx],
+                        key=k,
                         model=model,
                         vector=_pack_vector(vec),
                     )

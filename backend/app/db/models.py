@@ -345,3 +345,40 @@ class EvalItemORM(TimestampMixin, Base):
     output: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     scores: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     judge_reason: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+
+class MethodologyORM(TimestampMixin, Base):
+    __tablename__ = "methodologies"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    scope: Mapped[str] = mapped_column(String(16), nullable=False, default="both")
+    description: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    default_prompt: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    recommended_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="auto")
+    steps: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    system_hint: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+
+class LLMProviderORM(TimestampMixin, Base):
+    __tablename__ = "llm_providers"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    provider_type: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="openai_compatible"
+    )
+    base_url: Mapped[str] = mapped_column(String(512), nullable=False)
+    api_key: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    models: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    default_model: Mapped[str] = mapped_column(String(160), nullable=False, default="")
+    disable_thinking: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+

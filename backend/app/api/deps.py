@@ -17,6 +17,7 @@ from app.services.admin_service import AdminEvalService
 from app.services.auth_service import AuthService
 from app.services.chat_service import ChatService
 from app.services.collection_service import CollectionService
+from app.services.methodology_service import MethodologyService
 from app.services.paper_service import PaperService
 from app.services.workflow_service import WorkflowService
 
@@ -47,6 +48,10 @@ def get_paper_service(
 
 def get_collection_service(db: Session = Depends(get_db)) -> CollectionService:
     return CollectionService(db=db)
+
+
+def get_methodology_service(db: Session = Depends(get_db)) -> MethodologyService:
+    return MethodologyService(db=db)
 
 
 def get_chat_service(

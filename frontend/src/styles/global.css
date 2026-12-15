@@ -34,7 +34,8 @@
 }
 
 .citation-highlight-mark {
-  background-color: rgba(255, 226, 122, 0.45);
+  background-color: rgba(255, 214, 79, 0.48);
+  outline: 1.5px solid rgba(183, 121, 31, 0.75);
   mix-blend-mode: multiply;
   animation: highlighter-sweep 350ms ease-out forwards;
 }

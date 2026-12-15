@@ -1,0 +1,212 @@
+import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import type { CitationItem, SentenceVerdictItem } from "@/api/client";
+import { PaperAssetImage } from "@/components/PaperAssetImage";
+
+interface Props {
+  content: string;
+  citations: CitationItem[];
+  verdicts?: SentenceVerdictItem[];
+  onLocateCitation: (citation: CitationItem) => void;
+  compact?: boolean;
+}
+
+const REASONING_TAG_STYLES: Record<string, string> = {
+  批判推演: "bg-[#fdf3e7] text-[#9a5b13] border-[#e6c396]",
+  延伸假设: "bg-[#eef2fa] text-[#33528a] border-[#c2d0ea]",
+  研究启发: "bg-[#e9f1ee] text-accent border-accent/35",
+  通用知识: "bg-paper text-ink-2 border-rule",
+};
+
+/**
+ * Convert inline citation markers like [1], [1][8], [1, 2] and reasoning tags like
+ * 〔批判推演〕 into markdown links (skipping fenced/inline code and regular links).
+ */
+function injectCitationLinks(markdown: string): string {
+  const segments = markdown.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
+  return segments
+    .map((seg, idx) => {
+      if (idx % 2 === 1) return seg; // inside code
+      let next = seg.replace(
+        /\[(\d+(?:\s*[,，、]\s*\d+)*)\](?!\()/g,
+        (_full, inner: string) => {
+          const nums = inner
+            .split(/[,，、]/)
+            .map((s) => s.trim())
+            .filter((s) => /^\d+$/.test(s));
+          return nums.map((n) => `[${n}](#cite-${n})`).join("");
+        }
+      );
+      next = next.replace(
+        /〔(批判推演|延伸假设|研究启发|通用知识)〕/g,
+        (_full, tag: string) => `[${tag}](#reasoning-${encodeURIComponent(tag)})`
+      );
+      return next;
+    })
+    .join("");
+}
+
+function allowPaperAssetUrl(url: string): string {
+  if (url.startsWith("paper-asset://") || url.startsWith("#cite-") || url.startsWith("#reasoning-")) {
+    return url;
+  }
+  return defaultUrlTransform(url);
+}
+
+export function MarkdownWithCitations({
+  content,
+  citations,
+  verdicts = [],
+  onLocateCitation,
+  compact = false,
+}: Props) {
+  const citMap = new Map(citations.map((c) => [c.id, c]));
+  const hasUnsupported = verdicts.some((v) => v.label === "unsupported");
+  const hasPartial = verdicts.some((v) => v.label === "partial");
+
+  const chipClass = hasUnsupported
+    ? "bg-[#fef3f2] text-unsupported border-unsupported/40"
+    : hasPartial
+      ? "bg-[#fdf6e7] text-partial border-partial/40"
+      : "bg-[#e9f1ee] text-accent border-accent/30";
+
+  const processed = injectCitationLinks(content);
+
+  return (
+    <div
+      className={`reading-prose text-ink ${compact ? "text-[14px] leading-[1.7]" : "text-[15px] leading-[1.75]"}`}
+    >
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        urlTransform={allowPaperAssetUrl}
+        components={{
+          h1: ({ children }) => (
+            <h1 className="text-[17px] font-semibold text-ink mt-3 mb-1.5 font-sans">{children}</h1>
+          ),
+          h2: ({ children }) => (
+            <h2 className="text-[15.5px] font-semibold text-ink mt-3 mb-1.5 font-sans">{children}</h2>
+          ),
+          h3: ({ children }) => (
+            <h3 className="text-[14.5px] font-semibold text-ink mt-2.5 mb-1 font-sans">{children}</h3>
+          ),
+          p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
+          ul: ({ children }) => <ul className="list-disc pl-5 mb-2 space-y-1">{children}</ul>,
+          ol: ({ children }) => <ol className="list-decimal pl-5 mb-2 space-y-1">{children}</ol>,
+          li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+          strong: ({ children }) => <strong className="font-semibold text-ink">{children}</strong>,
+          blockquote: ({ children }) => (
+            <blockquote className="border-l-2 border-accent/40 pl-3 my-2 text-ink-2 italic">
+              {children}
+            </blockquote>
+          ),
+          img: ({ src, alt }) => {
+            if (src && src.startsWith("paper-asset://")) {
+              const rest = src.slice("paper-asset://".length);
+              const slashIdx = rest.indexOf("/");
+              if (slashIdx > 0) {
+                const paperId = rest.slice(0, slashIdx);
+                const blockId = decodeURIComponent(rest.slice(slashIdx + 1));
+                return (
+                  <PaperAssetImage
+                    paperId={paperId}
+                    blockId={blockId}
+                    alt={alt}
+                    compact={compact}
+                  />
+                );
+              }
+            }
+            return (
+              <img
+                src={src}
+                alt={alt || ""}
+                className="my-2 max-w-full rounded-[6px] border border-rule"
+              />
+            );
+          },
+          code: ({ className, children, ...props }) => {
+            const isBlock = Boolean(className?.includes("language-"));
+            if (isBlock) {
+              return (
+                <code
+                  className="block p-2.5 my-2 rounded-[6px] bg-paper border border-rule text-xs font-mono overflow-x-auto"
+                  {...props}
+                >
+                  {children}
+                </code>
+              );
+            }
+            return (
+              <code
+                className="px-1 py-0.5 rounded bg-paper border border-rule/70 text-[12.5px] font-mono"
+                {...props}
+              >
+                {children}
+              </code>
+            );
+          },
+          table: ({ children }) => (
+            <div className="my-2 overflow-x-auto">
+              <table className="w-full text-xs border-collapse border border-rule">{children}</table>
+            </div>
+          ),
+          th: ({ children }) => (
+            <th className="border border-rule bg-paper px-2.5 py-1.5 text-left font-medium text-ink">
+              {children}
+            </th>
+          ),
+          td: ({ children }) => (
+            <td className="border border-rule px-2.5 py-1.5 text-ink">{children}</td>
+          ),
+          a: ({ href, children }) => {
+            if (href && href.startsWith("#reasoning-")) {
+              const tag = decodeURIComponent(href.slice("#reasoning-".length));
+              const style = REASONING_TAG_STYLES[tag] || REASONING_TAG_STYLES["通用知识"];
+              return (
+                <span
+                  className={`inline-flex items-center px-1.5 py-0.5 mr-1 rounded-[4px] border text-[11px] font-sans font-medium align-baseline ${style}`}
+                >
+                  {tag}
+                </span>
+              );
+            }
+            if (href && href.startsWith("#cite-")) {
+              const num = Number(href.slice(6));
+              const cit = citMap.get(num);
+              return (
+                <button
+                  type="button"
+                  disabled={!cit}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (cit) onLocateCitation(cit);
+                  }}
+                  title={
+                    cit
+                      ? `[${num}] ${cit.paper_short} · 第 ${(cit.page_start ?? 0) + 1} 页\n${cit.snippet}`
+                      : `引用 ${num}`
+                  }
+                  className={`inline-flex items-center justify-center align-super text-[11px] leading-none px-1.5 py-0.5 mx-0.5 rounded-[4px] border font-sans font-medium cursor-pointer hover:opacity-80 disabled:opacity-50 disabled:cursor-default ${chipClass}`}
+                >
+                  {num}
+                </button>
+              );
+            }
+            return (
+              <a
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+                className="text-accent underline hover:opacity-80"
+              >
+                {children}
+              </a>
+            );
+          },
+        }}
+      >
+        {processed}
+      </ReactMarkdown>
+    </div>
+  );
+}

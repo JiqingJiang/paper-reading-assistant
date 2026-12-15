@@ -20,7 +20,7 @@ if (-not (Test-Path "frontend\node_modules")) {
 }
 
 Write-Host ">>> [4/4] 启动后端 (http://localhost:8000) 与前端 (http://localhost:5173)..."
-$api = Start-Process -PassThru -NoNewWindow -WorkingDirectory "$RootDir\backend" -FilePath "uv" -ArgumentList "run","uvicorn","app.main:app","--host","127.0.0.1","--port","8000","--reload"
+$api = Start-Process -PassThru -NoNewWindow -WorkingDirectory "$RootDir\backend" -FilePath "uv" -ArgumentList "run","uvicorn","app.main:app","--host","127.0.0.1","--port","8000","--reload","--reload-dir","app"
 try {
   Push-Location frontend
   npm run dev

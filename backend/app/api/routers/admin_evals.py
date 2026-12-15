@@ -1,10 +1,10 @@
-"""Admin & Evaluation Workbench routers (FR-30, FR-31, FR-32)."""
+"""Admin, Observability & Evaluation Workbench routers (FR-30, FR-31, FR-32)."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from app.api.deps import get_admin_eval_service, get_admin_user
@@ -26,9 +26,14 @@ class ModelTestRequest(BaseModel):
 
 
 class EvalRunCreateRequest(BaseModel):
-    dataset: str = "smoke20"
+    dataset: str = "arxiv_bench30"
     name: str = "web-run"
     config: dict[str, Any] = Field(default_factory=dict)
+
+
+class PromoteTraceRequest(BaseModel):
+    gold_answer: str = ""
+    type: str = "factual"
 
 
 @router.get("/admin/users", response_model=list[UserPublic])
@@ -85,6 +90,17 @@ def test_model_settings(
     return svc.test_model_connection(base_url=req.base_url, api_key=req.api_key, model=req.model)
 
 
+@router.get("/admin/traces")
+def list_traces(
+    limit: int = Query(default=50, ge=1, le=200),
+    route: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    _admin: UserPublic = Depends(get_admin_user),
+    svc: AdminEvalService = Depends(get_admin_eval_service),
+) -> dict[str, Any]:
+    return svc.list_traces(limit=limit, route=route, status=status)
+
+
 @router.get("/admin/traces/{message_id}")
 def get_trace(
     message_id: str,
@@ -92,6 +108,30 @@ def get_trace(
     svc: AdminEvalService = Depends(get_admin_eval_service),
 ) -> dict[str, Any]:
     return svc.get_trace_metadata(message_id)
+
+
+@router.get("/admin/traces/{message_id}/detail")
+def get_trace_detail(
+    message_id: str,
+    _admin: UserPublic = Depends(get_admin_user),
+    svc: AdminEvalService = Depends(get_admin_eval_service),
+) -> dict[str, Any]:
+    return svc.get_trace_detail(message_id)
+
+
+@router.post("/admin/traces/{message_id}/promote-to-eval", status_code=201)
+def promote_trace_to_eval(
+    message_id: str,
+    req: PromoteTraceRequest,
+    admin: UserPublic = Depends(get_admin_user),
+    svc: AdminEvalService = Depends(get_admin_eval_service),
+) -> dict[str, Any]:
+    return svc.promote_trace_to_eval(
+        user_id=admin.id,
+        message_id=message_id,
+        gold_answer=req.gold_answer,
+        q_type=req.type,
+    )
 
 
 @router.get("/evals/datasets")

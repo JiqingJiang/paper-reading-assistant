@@ -151,3 +151,14 @@ def get_paper_page_image(
 ) -> FileResponse:
     path = paper_service.get_page_image(current_user.id, paper_id, page_index)
     return FileResponse(path=path, media_type="image/png")
+
+
+@router.get("/{paper_id}/blocks/{block_id}/image")
+def get_paper_block_image(
+    paper_id: str,
+    block_id: str,
+    current_user: UserPublic = Depends(get_current_user),
+    paper_service: PaperService = Depends(get_paper_service),
+) -> FileResponse:
+    path = paper_service.get_block_image(current_user.id, paper_id, block_id)
+    return FileResponse(path=path, media_type="image/png")

@@ -1,7 +1,8 @@
-"""Admin & Evaluation Workbench service (FR-30, FR-31, FR-32)."""
+"""Admin, Observability & Evaluation Workbench service (FR-30, FR-31, FR-32)."""
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import Any
 
@@ -12,10 +13,14 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.db.base import new_uuid7
 from app.db.models import (
+    ChatMessageORM,
+    ChatSessionORM,
     EvalItemORM,
     EvalRunORM,
     FeedbackORM,
+    LLMProviderORM,
     ModelSettingORM,
+    PaperORM,
     QaTraceORM,
     UsageDailyORM,
     UserORM,
@@ -114,6 +119,7 @@ class AdminEvalService:
         except Exception as exc:
             return {"ok": False, "message": f"连接失败：{exc}"}
 
+    # === Observability & Trace Monitoring ===
     def get_trace_metadata(self, message_id: str) -> dict[str, Any]:
         trace = self.db.scalar(select(QaTraceORM).where(QaTraceORM.message_id == message_id))
         if trace is None:
@@ -142,7 +148,224 @@ class AdminEvalService:
             "payload": payload,
         }
 
+    def list_traces(
+        self,
+        *,
+        limit: int = 50,
+        route: str | None = None,
+        status: str | None = None,
+    ) -> dict[str, Any]:
+        rows = self.db.execute(
+            select(QaTraceORM, ChatMessageORM, ChatSessionORM)
+            .join(ChatMessageORM, QaTraceORM.message_id == ChatMessageORM.id)
+            .join(ChatSessionORM, ChatMessageORM.session_id == ChatSessionORM.id)
+            .order_by(QaTraceORM.created_at.desc())
+            .limit(max(1, min(limit, 200)))
+        ).all()
+
+        fb_rows = self.db.scalars(select(FeedbackORM)).all()
+        fb_by_msg: dict[str, FeedbackORM] = {f.message_id: f for f in fb_rows}
+
+        items: list[dict[str, Any]] = []
+        latencies: list[int] = []
+        ttfts: list[int] = []
+        refused_cnt = 0
+        verdict_sup = 0
+        verdict_total = 0
+        total_prompt_tokens = 0
+        total_completion_tokens = 0
+        model_counts: dict[str, int] = {}
+
+        for trace, msg, sess in rows:
+            p = dict(trace.payload or {})
+            tr_route = str(p.get("route") or ("agentic" if msg.agent_steps else "fast_rag"))
+            if route and tr_route != route:
+                continue
+            if status and msg.status != status:
+                continue
+
+            timings = dict(p.get("timings_ms") or {})
+            usage = dict(p.get("usage") or msg.usage or {})
+            v_sum = dict(p.get("verdicts_summary") or {})
+            if not v_sum and msg.verdicts:
+                v_sum = {
+                    "supported": sum(1 for v in msg.verdicts if v.get("label") == "supported"),
+                    "partial": sum(1 for v in msg.verdicts if v.get("label") == "partial"),
+                    "unsupported": sum(1 for v in msg.verdicts if v.get("label") == "unsupported"),
+                    "total": len(msg.verdicts),
+                }
+
+            latencies.append(trace.latency_ms)
+            if timings.get("ttft_ms"):
+                ttfts.append(int(timings["ttft_ms"]))
+            if msg.status == "refused":
+                refused_cnt += 1
+            verdict_sup += int(v_sum.get("supported", 0)) + int(v_sum.get("partial", 0))
+            verdict_total += int(v_sum.get("total", 0))
+            total_prompt_tokens += int(usage.get("prompt_tokens", 0) or 0)
+            total_completion_tokens += int(usage.get("completion_tokens", 0) or 0)
+            m_name = trace.model or str(usage.get("model") or "unknown")
+            model_counts[m_name] = model_counts.get(m_name, 0) + 1
+
+            fb = fb_by_msg.get(msg.id)
+            items.append(
+                {
+                    "trace_id": trace.id,
+                    "message_id": msg.id,
+                    "session_id": sess.id,
+                    "session_title": sess.title,
+                    "created_at": trace.created_at.isoformat(),
+                    "query": str(p.get("query") or ""),
+                    "standalone_query": str(p.get("standalone_query") or ""),
+                    "answer_preview": (msg.content or "")[:200],
+                    "route": tr_route,
+                    "status": msg.status,
+                    "model": m_name,
+                    "provider": str(p.get("provider") or usage.get("provider") or ""),
+                    "thinking_depth": str(p.get("thinking_depth") or "off"),
+                    "methodology": p.get("methodology"),
+                    "agent_step_count": len(p.get("agent_steps") or msg.agent_steps or []),
+                    "evidence_count": len(
+                        p.get("evidences_detail") or p.get("evidence_chunk_ids") or []
+                    ),
+                    "max_score": p.get("max_score"),
+                    "latency_ms": trace.latency_ms,
+                    "ttft_ms": timings.get("ttft_ms"),
+                    "timings_ms": timings,
+                    "usage": usage,
+                    "verdicts_summary": v_sum,
+                    "feedback_rating": fb.rating if fb else None,
+                    "added_to_eval": bool(fb.added_to_eval) if fb else False,
+                }
+            )
+
+        sorted_lat = sorted(latencies)
+        p95_lat = sorted_lat[int(len(sorted_lat) * 0.95)] if sorted_lat else 0
+        summary = {
+            "total_traces": len(items),
+            "avg_latency_ms": int(sum(latencies) / len(latencies)) if latencies else 0,
+            "p95_latency_ms": p95_lat,
+            "avg_ttft_ms": int(sum(ttfts) / len(ttfts)) if ttfts else 0,
+            "refusal_rate": round(refused_cnt / len(items), 4) if items else 0.0,
+            "citation_support_rate": (
+                round(verdict_sup / verdict_total, 4) if verdict_total else 1.0
+            ),
+            "total_prompt_tokens": total_prompt_tokens,
+            "total_completion_tokens": total_completion_tokens,
+            "model_distribution": model_counts,
+        }
+        return {"summary": summary, "items": items}
+
+    def get_trace_detail(self, message_id: str) -> dict[str, Any]:
+        row = self.db.execute(
+            select(QaTraceORM, ChatMessageORM, ChatSessionORM)
+            .join(ChatMessageORM, QaTraceORM.message_id == ChatMessageORM.id)
+            .join(ChatSessionORM, ChatMessageORM.session_id == ChatSessionORM.id)
+            .where(QaTraceORM.message_id == message_id)
+        ).first()
+        if row is None:
+            raise AppError("TRACE_NOT_FOUND", "未找到该问答 Trace。", 404)
+        trace, msg, sess = row
+        p = dict(trace.payload or {})
+        return {
+            "trace_id": trace.id,
+            "message_id": msg.id,
+            "session_id": sess.id,
+            "session_title": sess.title,
+            "created_at": trace.created_at.isoformat(),
+            "model": trace.model,
+            "prompt_version": trace.prompt_version,
+            "status": msg.status,
+            "latency_ms": trace.latency_ms,
+            "query": str(p.get("query") or ""),
+            "standalone_query": str(p.get("standalone_query") or ""),
+            "queries": list(p.get("queries") or []),
+            "route": str(p.get("route") or "fast_rag"),
+            "plan_reason": str(p.get("plan_reason") or ""),
+            "methodology": p.get("methodology"),
+            "provider": str(p.get("provider") or ""),
+            "thinking_depth": str(p.get("thinking_depth") or "off"),
+            "thinking_text": str(p.get("thinking_text") or ""),
+            "agent_steps": list(p.get("agent_steps") or msg.agent_steps or []),
+            "evidences_detail": list(p.get("evidences_detail") or []),
+            "verdicts": list(msg.verdicts or []),
+            "verdicts_summary": dict(p.get("verdicts_summary") or {}),
+            "system_prompt_preview": str(p.get("system_prompt_preview") or ""),
+            "user_prompt_preview": str(p.get("user_prompt_preview") or ""),
+            "answer": msg.content,
+            "usage": dict(p.get("usage") or msg.usage or {}),
+            "timings_ms": dict(p.get("timings_ms") or {}),
+            "max_score": p.get("max_score"),
+        }
+
+    def promote_trace_to_eval(
+        self,
+        *,
+        user_id: str,
+        message_id: str,
+        gold_answer: str = "",
+        q_type: str = "factual",
+    ) -> dict[str, Any]:
+        detail = self.get_trace_detail(message_id)
+        msg = self.db.get(ChatMessageORM, message_id)
+        sess = self.db.get(ChatSessionORM, msg.session_id) if msg else None
+        pdf_name = ""
+        if sess and sess.scope_ids:
+            paper = self.db.get(PaperORM, sess.scope_ids[0])
+            if paper:
+                pdf_name = paper.filename
+
+        ds_dir = REPO_ROOT / "evals" / "datasets" / "badcases"
+        ds_dir.mkdir(parents=True, exist_ok=True)
+        items_file = ds_dir / "items.jsonl"
+        existing_cnt = (
+            sum(1 for ln in items_file.read_text(encoding="utf-8").splitlines() if ln.strip())
+            if items_file.exists()
+            else 0
+        )
+        new_item = {
+            "id": f"bc{existing_cnt + 1:03d}",
+            "pdf": pdf_name,
+            "type": q_type,
+            "question": detail["query"] or detail["standalone_query"],
+            "gold_answer": gold_answer.strip() or detail["answer"][:300],
+            "gold_evidences": [],
+            "answerable": detail["status"] != "refused",
+            "source_message_id": message_id,
+        }
+        with items_file.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(new_item, ensure_ascii=False) + "\n")
+
+        fb = self.db.scalar(select(FeedbackORM).where(FeedbackORM.message_id == message_id))
+        if fb is None:
+            self.db.add(
+                FeedbackORM(
+                    id=new_uuid7(),
+                    message_id=message_id,
+                    user_id=user_id,
+                    rating="down",
+                    comment="promoted from trace monitor",
+                    added_to_eval=True,
+                )
+            )
+        else:
+            fb.added_to_eval = True
+        self.db.commit()
+        return {"dataset": "badcases", "item": new_item}
+
     # === Evaluation Workbench (FR-30) ===
+    def _resolve_eval_llm_overrides(self) -> dict[str, str]:
+        provider = self.db.scalar(
+            select(LLMProviderORM).where(LLMProviderORM.is_default.is_(True))
+        ) or self.db.scalar(select(LLMProviderORM).order_by(LLMProviderORM.created_at.asc()))
+        if provider and provider.api_key:
+            return {
+                "llm_base_url": provider.base_url,
+                "llm_api_key": provider.api_key,
+                "llm_model": provider.default_model or self.settings.llm_model,
+            }
+        return {}
+
     def list_datasets(self) -> list[dict[str, Any]]:
         ds_root = REPO_ROOT / "evals" / "datasets"
         out: list[dict[str, Any]] = []
@@ -181,8 +404,19 @@ class AdminEvalService:
     ) -> dict[str, Any]:
         base_cfg = load_eval_config(REPO_ROOT / "evals" / "configs" / "default.yaml")
         cfg = {**base_cfg, **config_overrides}
+        llm_overrides = (
+            self._resolve_eval_llm_overrides()
+            if (cfg.get("use_llm") or cfg.get("use_ragas"))
+            else {}
+        )
         started = datetime.now(UTC)
-        res = run_evaluation(dataset=dataset, config=cfg, name=name, write_report=True)
+        res = run_evaluation(
+            dataset=dataset,
+            config=cfg,
+            name=name,
+            write_report=True,
+            llm_overrides=llm_overrides,
+        )
         finished = datetime.now(UTC)
 
         run_orm = EvalRunORM(
@@ -206,9 +440,28 @@ class AdminEvalService:
                     id=new_uuid7(),
                     run_id=run_orm.id,
                     item_id=str(it["item_id"]),
-                    input={"question": it["question"], "type": it["type"]},
-                    output={"refused": it["refused"], "used_tools": it["used_tools"]},
-                    scores={"max_score": it["max_score"], "latency_ms": it["latency_ms"]},
+                    input={
+                        "question": it["question"],
+                        "type": it["type"],
+                        "standalone_query": it.get("standalone_query"),
+                        "gold_answer": it.get("gold_answer", ""),
+                    },
+                    output={
+                        "refused": it["refused"],
+                        "used_tools": it["used_tools"],
+                        "pred_answer": it.get("pred_answer", ""),
+                        "retrieved_preview": it.get("retrieved_preview", []),
+                    },
+                    scores={
+                        "max_score": it["max_score"],
+                        "recall_at_8": it.get("recall_at_8"),
+                        "all_evidence_recall": it.get("all_evidence_recall"),
+                        "mrr": it.get("mrr"),
+                        "answer_f1": it.get("answer_f1"),
+                        "citation_precision": it.get("citation_precision"),
+                        "ragas": it.get("ragas"),
+                        "latency_ms": it["latency_ms"],
+                    },
                     judge_reason="",
                 )
             )

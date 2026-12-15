@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type ParsedBlock } from "@/api/client";
 
 export interface HighlightBox {
@@ -37,6 +37,7 @@ interface Props {
   activeBlockId: string | null;
   highlights: HighlightBox[];
   onSelectBlock: (block: ParsedBlock) => void;
+  eager?: boolean;
 }
 
 export function PdfPageCanvas({
@@ -50,14 +51,45 @@ export function PdfPageCanvas({
   activeBlockId,
   highlights,
   onSelectBlock,
+  eager = false,
 }: Props) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [shouldLoad, setShouldLoad] = useState(eager);
   const [imgUrl, setImgUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const pageHighlights = highlights.filter((h) => h.page === pageIndex);
+
   useEffect(() => {
+    if (eager || pageHighlights.length > 0) {
+      setShouldLoad(true);
+    }
+  }, [eager, pageHighlights.length]);
+
+  useEffect(() => {
+    if (shouldLoad) return;
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setShouldLoad(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setShouldLoad(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "700px 0px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [shouldLoad]);
+
+  useEffect(() => {
+    if (!shouldLoad) return;
     let revoked = false;
     let currentUrl: string | null = null;
-    setImgUrl(null);
     setError(null);
 
     api
@@ -78,17 +110,17 @@ export function PdfPageCanvas({
       revoked = true;
       if (currentUrl) URL.revokeObjectURL(currentUrl);
     };
-  }, [paperId, pageIndex]);
+  }, [paperId, pageIndex, shouldLoad]);
 
   const baseDisplayWidth = Math.round(680 * zoom);
   const aspectRatio = pageHeight / Math.max(1, pageWidth);
   const displayHeight = Math.round(baseDisplayWidth * aspectRatio);
 
-  const pageHighlights = highlights.filter((h) => h.page === pageIndex);
-
   return (
     <div
-      className="relative bg-sheet border border-rule rounded-[2px] mx-auto select-text overflow-hidden"
+      ref={containerRef}
+      data-page-index={pageIndex}
+      className="relative bg-sheet border border-rule rounded-[2px] mx-auto select-text overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
       style={{ width: `${baseDisplayWidth}px`, height: `${displayHeight}px` }}
     >
       {error ? (
@@ -97,7 +129,7 @@ export function PdfPageCanvas({
         </div>
       ) : !imgUrl ? (
         <div className="w-full h-full flex items-center justify-center text-xs text-ink-2 bg-paper/40">
-          正在渲染第 {pageIndex + 1} 页…
+          {shouldLoad ? `正在渲染第 ${pageIndex + 1} 页…` : `第 ${pageIndex + 1} 页`}
         </div>
       ) : (
         <img
@@ -106,6 +138,11 @@ export function PdfPageCanvas({
           className="w-full h-full object-contain block pointer-events-none"
         />
       )}
+
+      {/* Subtle page badge */}
+      <span className="absolute bottom-1.5 right-2 px-1.5 py-0.5 rounded bg-sheet/85 border border-rule/70 text-[10px] text-ink-2 tabular-nums pointer-events-none">
+        {pageIndex + 1}
+      </span>
 
       {/* Layout Bounding Box Overlay (FR-06) */}
       {showLayoutBoxes &&
@@ -154,8 +191,8 @@ export function PdfPageCanvas({
           style={{
             left: `${(h.x0 / pageWidth) * 100}%`,
             top: `${(h.y0 / pageHeight) * 100}%`,
-            width: `${((h.x1 - h.x0) / pageWidth) * 100}%`,
-            height: `${((h.y1 - h.y0) / pageHeight) * 100}%`,
+            width: `${Math.max(1.5, ((h.x1 - h.x0) / pageWidth) * 100)}%`,
+            height: `${Math.max(1.2, ((h.y1 - h.y0) / pageHeight) * 100)}%`,
           }}
         />
       ))}

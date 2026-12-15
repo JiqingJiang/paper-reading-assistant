@@ -20,6 +20,9 @@ class Citation(BaseModel):
     chunk_id: str
     paper_id: str
     paper_short: str
+    kind: Literal["text", "abstract", "table", "figure", "equation_context"] = "text"
+    asset_block_id: str | None = None
+    table_md: str | None = None
     section_path: list[str] = Field(default_factory=list)
     page_start: int = 0
     snippet: str = ""
@@ -69,8 +72,13 @@ class ChatSessionPublic(BaseModel):
 class ChatMessageCreateRequest(BaseModel):
     content: str = Field(min_length=1, max_length=8000)
     mode: Literal["auto", "fast", "agentic"] | None = None
+    reasoning_mode: Literal["grounded", "exploratory"] = "grounded"
     strict: bool = False
     allow_general_knowledge: bool = False
+    methodology_id: str | None = None
+    provider_id: str | None = None
+    model: str | None = None
+    thinking_depth: Literal["off", "low", "medium", "high"] = "off"
 
 
 class ChatMessagePublic(BaseModel):

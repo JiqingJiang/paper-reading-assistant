@@ -1,10 +1,58 @@
-import { useEffect, useRef, useState } from "react";
-import { Send, ThumbsUp, ThumbsDown, AlertTriangle, ChevronDown, ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Send,
+  ThumbsUp,
+  ThumbsDown,
+  AlertTriangle,
+  BookmarkPlus,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ListChecks,
+  Pin,
+  Plus,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
 import {
   api,
+  type ChatMessagePublic,
+  type ChatSessionPublic,
   type CitationItem,
+  type MethodologyPublic,
   type SentenceVerdictItem,
 } from "@/api/client";
+import {
+  AppliedMethodologyBadge,
+  RewrittenQueryBanner,
+  ThinkingProcessBlock,
+  extractModelFromUsage,
+  filterMentionCandidates,
+  handleMentionKeyDown,
+  isExploratoryMethodology,
+} from "@/components/ChatSharedWidgets";
+import {
+  CitationMediaStrip,
+  appendMediaMarkdownForNote,
+  mergeChatItemsIntoNote,
+} from "@/components/CitationMediaStrip";
+import { MarkdownWithCitations } from "@/components/MarkdownWithCitations";
+import { MethodologyBar } from "@/components/MethodologyBar";
+import {
+  MethodologyMentionPopover,
+  applyMentionToInput,
+  extractMentionAtCursor,
+  type ActiveMention,
+} from "@/components/MethodologyMentionPopover";
+import {
+  ModelSelector,
+  ThinkingDepthSelector,
+  useSelectedLlmModel,
+  useThinkingDepth,
+} from "@/components/ModelSelector";
+import { SessionMemoryModal } from "@/components/SessionMemoryModal";
 
 interface AgentStepItem {
   step_no: number;
@@ -20,10 +68,14 @@ interface UiMessage {
   content: string;
   status: "streaming" | "complete" | "refused" | "error";
   stageText?: string;
+  rewrittenQuery?: string;
+  appliedMethodology?: { id: string; name: string; source: string };
   citations: CitationItem[];
   verdicts: SentenceVerdictItem[];
   agentSteps?: AgentStepItem[];
   feedbackGiven?: string;
+  modelName?: string;
+  thinkingText?: string;
 }
 
 const STAGE_LABELS: Record<string, string> = {
@@ -35,21 +87,197 @@ const STAGE_LABELS: Record<string, string> = {
   verifying: "正在核对引用…",
 };
 
+function mapStoredMessage(m: ChatMessagePublic): UiMessage {
+  return {
+    id: m.id,
+    role: m.role === "user" ? "user" : "assistant",
+    content: m.content,
+    status: m.status === "refused" ? "refused" : "complete",
+    citations: (m.citations as unknown as CitationItem[]) ?? [],
+    verdicts: (m.verdicts as unknown as SentenceVerdictItem[]) ?? [],
+    agentSteps: (m.agent_steps as unknown as AgentStepItem[]) ?? [],
+    modelName: extractModelFromUsage(m.usage),
+  };
+}
+
+export interface PendingQaPrompt {
+  id: string;
+  content: string;
+  methodologyId?: string;
+  mode?: "auto" | "fast" | "agentic";
+}
+
 interface Props {
   paperId: string;
   paperTitle: string;
   onLocateCitation: (citation: CitationItem) => void;
+  onOpenNotes?: () => void;
+  pendingPrompt?: PendingQaPrompt | null;
+  onConsumedPendingPrompt?: () => void;
 }
 
-export function QaPanel({ paperId, paperTitle, onLocateCitation }: Props) {
+export function QaPanel({
+  paperId,
+  paperTitle,
+  onLocateCitation,
+  onOpenNotes,
+  pendingPrompt,
+  onConsumedPendingPrompt,
+}: Props) {
+  const qc = useQueryClient();
+  const [sessions, setSessions] = useState<ChatSessionPublic[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<UiMessage[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
   const [input, setInput] = useState("");
   const [mode, setMode] = useState<"auto" | "fast" | "agentic">("auto");
+  const [reasoningMode, setReasoningMode] = useState<"grounded" | "exploratory">("grounded");
+  const [selectedModel, setSelectedModel] = useSelectedLlmModel();
+  const [thinkingDepth, setThinkingDepth] = useThinkingDepth();
   const [sending, setSending] = useState(false);
   const [openSources, setOpenSources] = useState<Record<string, boolean>>({});
   const [openTimeline, setOpenTimeline] = useState<Record<string, boolean>>({});
+  const [activeMethodology, setActiveMethodology] = useState<MethodologyPublic | null>(null);
+  const [savedNoteIds, setSavedNoteIds] = useState<Record<string, boolean>>({});
+  const [selectingForNote, setSelectingForNote] = useState(false);
+  const [selectedMsgIds, setSelectedMsgIds] = useState<string[]>([]);
+  const [targetNoteId, setTargetNoteId] = useState<string>("__new__");
+  const [savingBatch, setSavingBatch] = useState(false);
+  const [noteNotice, setNoteNotice] = useState<string | null>(null);
+  const [showMemoryModal, setShowMemoryModal] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const activeSession = sessions.find((s) => s.id === sessionId) ?? null;
+
+  const [activeMention, setActiveMention] = useState<ActiveMention | null>(null);
+  const [mentionIdx, setMentionIdx] = useState(0);
+
+  const { data: paperNotes = [] } = useQuery({
+    queryKey: ["paper-notes", paperId],
+    queryFn: () => api.listNotes({ paper_id: paperId }),
+  });
+
+  const { data: paperMethodologies = [] } = useQuery({
+    queryKey: ["methodologies", "paper"],
+    queryFn: () => api.listMethodologies("paper"),
+  });
+
+  const mentionCandidates = activeMention
+    ? filterMentionCandidates(paperMethodologies, activeMention.query)
+    : [];
+
+  const handlePickMention = (m: MethodologyPublic) => {
+    if (!activeMention) return;
+    const nextVal = applyMentionToInput(input, activeMention, m);
+    setInput(nextVal);
+    setActiveMethodology(m);
+    if (isExploratoryMethodology(m.id)) {
+      setReasoningMode("exploratory");
+    }
+    setActiveMention(null);
+    setMentionIdx(0);
+    window.setTimeout(() => textareaRef.current?.focus(), 0);
+  };
+
+  const handleSaveAsNote = async (msg: UiMessage) => {
+    if (!msg.content || savedNoteIds[msg.id]) return;
+    await api.createNote({
+      paper_id: paperId,
+      source_type: "qa",
+      content_md: appendMediaMarkdownForNote(msg.content, msg.citations),
+      source_ref: { citations: msg.citations },
+      tags: ["单篇研读"],
+    });
+    setSavedNoteIds((prev) => ({ ...prev, [msg.id]: true }));
+    setNoteNotice("已保存为本篇笔记");
+    qc.invalidateQueries({ queryKey: ["paper-notes", paperId] });
+    qc.invalidateQueries({ queryKey: ["notes"] });
+  };
+
+  const toggleSelectMsg = (id: string) => {
+    setSelectedMsgIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleSaveSelectedToNote = async () => {
+    const picked = messages.filter(
+      (m) => selectedMsgIds.includes(m.id) && m.content.trim() && m.status !== "streaming"
+    );
+    if (picked.length === 0) return;
+    setSavingBatch(true);
+    try {
+      const existingNote =
+        targetNoteId !== "__new__" ? paperNotes.find((n) => n.id === targetNoteId) : undefined;
+      if (existingNote) {
+        const ref = (existingNote.source_ref ?? {}) as Record<string, unknown>;
+        const existingCits = Array.isArray(ref.citations) ? (ref.citations as CitationItem[]) : [];
+        const merged = mergeChatItemsIntoNote(picked, {
+          content_md: existingNote.content_md,
+          citations: existingCits,
+        });
+        await api.updateNote(existingNote.id, {
+          content_md: merged.content_md,
+          source_ref: { citations: merged.citations },
+        });
+        setNoteNotice(`已将 ${picked.length} 条记录追加到笔记`);
+      } else {
+        const merged = mergeChatItemsIntoNote(picked);
+        await api.createNote({
+          paper_id: paperId,
+          source_type: "qa",
+          content_md: merged.content_md,
+          source_ref: { citations: merged.citations },
+          tags: ["单篇研读"],
+        });
+        setNoteNotice(`已将 ${picked.length} 条记录存为新笔记`);
+      }
+      setSelectedMsgIds([]);
+      setSelectingForNote(false);
+      qc.invalidateQueries({ queryKey: ["paper-notes", paperId] });
+      qc.invalidateQueries({ queryKey: ["notes"] });
+    } finally {
+      setSavingBatch(false);
+    }
+  };
+  const consumedPromptIdRef = useRef<string | null>(null);
+
+  const loadSessionMessages = useCallback(async (sid: string) => {
+    setLoadingHistory(true);
+    try {
+      const stored = await api.listChatMessages(sid);
+      setMessages(stored.map(mapStoredMessage));
+    } catch {
+      setMessages([]);
+    } finally {
+      setLoadingHistory(false);
+    }
+  }, []);
+
+  // Load saved sessions for this paper whenever paperId changes
+  useEffect(() => {
+    let cancelled = false;
+    setSessionId(null);
+    setMessages([]);
+    api
+      .listChatSessions()
+      .then((all) => {
+        if (cancelled) return;
+        const matched = all.filter(
+          (s) => s.scope_type === "paper" && (s.scope_ids ?? []).includes(paperId)
+        );
+        setSessions(matched);
+        if (matched.length > 0) {
+          setSessionId(matched[0].id);
+          loadSessionMessages(matched[0].id);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSessions([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [paperId, loadSessionMessages]);
 
   // Focus input on '/' shortcut (specs/08 §5)
   useEffect(() => {
@@ -64,22 +292,57 @@ export function QaPanel({ paperId, paperTitle, onLocateCitation }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const ensureSession = async (): Promise<string> => {
+  const handleNewSession = () => {
+    if (sending) return;
+    setSessionId(null);
+    setMessages([]);
+    textareaRef.current?.focus();
+  };
+
+  const handleDeleteSession = async () => {
+    if (!sessionId || sending) return;
+    const toDelete = sessionId;
+    await api.deleteChatSession(toDelete);
+    const remaining = sessions.filter((s) => s.id !== toDelete);
+    setSessions(remaining);
+    if (remaining.length > 0) {
+      setSessionId(remaining[0].id);
+      loadSessionMessages(remaining[0].id);
+    } else {
+      setSessionId(null);
+      setMessages([]);
+    }
+  };
+
+  const ensureSession = async (firstQuestion: string): Promise<string> => {
     if (sessionId) return sessionId;
+    const title = firstQuestion.slice(0, 28) || paperTitle.slice(0, 28) || "单篇研读";
     const sess = await api.createChatSession({
-      title: paperTitle.slice(0, 40) || "单篇研读",
+      title,
       scope_type: "paper",
       scope_ids: [paperId],
       settings: { mode },
     });
     setSessionId(sess.id);
+    setSessions((prev) => [sess, ...prev]);
     return sess.id;
   };
 
-  const handleSend = async (customPrompt?: string, allowGeneral = false) => {
+  const handleSend = async (
+    customPrompt?: string,
+    allowGeneral = false,
+    opts?: { methodologyId?: string; overrideMode?: "auto" | "fast" | "agentic" }
+  ) => {
     const question = (customPrompt ?? input).trim();
     if (!question || sending) return;
-    if (!customPrompt) setInput("");
+    const usedMethodologyId = opts?.methodologyId ?? activeMethodology?.id;
+    const effectiveMode =
+      opts?.overrideMode ??
+      (mode === "auto" && activeMethodology ? activeMethodology.recommended_mode : mode);
+    if (!customPrompt) {
+      setInput("");
+      setActiveMethodology(null);
+    }
     setSending(true);
 
     const userMsgId = `u-${Date.now()}`;
@@ -100,10 +363,19 @@ export function QaPanel({ paperId, paperTitle, onLocateCitation }: Props) {
     ]);
 
     try {
-      const sid = await ensureSession();
+      const sid = await ensureSession(question);
       await api.streamChatMessage(
         sid,
-        { content: question, mode, allow_general_knowledge: allowGeneral },
+        {
+          content: question,
+          mode: effectiveMode,
+          reasoning_mode: reasoningMode,
+          allow_general_knowledge: allowGeneral,
+          methodology_id: usedMethodologyId,
+          provider_id: selectedModel?.providerId,
+          model: selectedModel?.model,
+          thinking_depth: thinkingDepth,
+        },
         (event, data) => {
           setMessages((prev) =>
             prev.map((m) => {
@@ -112,12 +384,32 @@ export function QaPanel({ paperId, paperTitle, onLocateCitation }: Props) {
                 const st = String(data.stage ?? "");
                 return { ...m, stageText: STAGE_LABELS[st] || st };
               }
+              if (event === "query_rewritten") {
+                return { ...m, rewrittenQuery: String(data.rewritten ?? "") };
+              }
+              if (event === "methodology_selected") {
+                return {
+                  ...m,
+                  appliedMethodology: {
+                    id: String(data.id ?? ""),
+                    name: String(data.name ?? ""),
+                    source: String(data.source ?? "auto"),
+                  },
+                };
+              }
               if (event === "agent_step") {
                 const step = data as unknown as AgentStepItem;
                 return { ...m, agentSteps: [...(m.agentSteps ?? []), step] };
               }
+              if (event === "thinking") {
+                return {
+                  ...m,
+                  thinkingText: (m.thinkingText ?? "") + String(data.text ?? ""),
+                  stageText: "正在深度思考…",
+                };
+              }
               if (event === "token") {
-                return { ...m, content: m.content + String(data.text ?? "") };
+                return { ...m, content: m.content + String(data.text ?? ""), stageText: undefined };
               }
               if (event === "citations") {
                 return { ...m, citations: (data.citations as CitationItem[]) ?? [] };
@@ -139,6 +431,7 @@ export function QaPanel({ paperId, paperTitle, onLocateCitation }: Props) {
                   id: String(data.message_id ?? m.id),
                   status: m.status === "refused" ? "refused" : "complete",
                   stageText: undefined,
+                  modelName: typeof data.model === "string" ? data.model : m.modelName,
                 };
               }
               return m;
@@ -164,48 +457,125 @@ export function QaPanel({ paperId, paperTitle, onLocateCitation }: Props) {
     }
   };
 
-  const renderCitedContent = (msg: UiMessage) => {
-    const citMap = new Map(msg.citations.map((c) => [c.id, c]));
-    const hasUnsupported = msg.verdicts.some((v) => v.label === "unsupported");
-    const hasPartial = msg.verdicts.some((v) => v.label === "partial");
-    const parts = msg.content.split(/(\[\d+\])/g);
-
-    return (
-      <div className="reading-prose text-[15px] text-ink whitespace-pre-wrap">
-        {parts.map((part, idx) => {
-          const match = part.match(/^\[(\d+)\]$/);
-          if (!match) return <span key={idx}>{part}</span>;
-          const num = Number(match[1]);
-          const cit = citMap.get(num);
-          const chipClass = hasUnsupported
-            ? "bg-[#fef3f2] text-unsupported border-unsupported/40"
-            : hasPartial
-              ? "bg-[#fdf6e7] text-partial border-partial/40"
-              : "bg-[#e9f1ee] text-accent border-accent/30";
-          return (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => cit && onLocateCitation(cit)}
-              title={
-                cit
-                  ? `[${num}] ${cit.paper_short} · p.${(cit.page_start ?? 0) + 1}\n${cit.snippet}`
-                  : `引用 ${num}`
-              }
-              className={`inline-flex items-center justify-center align-super text-[11px] leading-none px-1.5 py-0.5 mx-0.5 rounded-[4px] border font-sans font-medium hover:opacity-80 ${chipClass}`}
-            >
-              {num}
-            </button>
-          );
-        })}
-      </div>
-    );
-  };
+  useEffect(() => {
+    if (!pendingPrompt || sending) return;
+    if (consumedPromptIdRef.current === pendingPrompt.id) return;
+    consumedPromptIdRef.current = pendingPrompt.id;
+    onConsumedPendingPrompt?.();
+    setInput(pendingPrompt.content);
+    if (pendingPrompt.methodologyId) {
+      setActiveMethodology({
+        id: pendingPrompt.methodologyId,
+        name: "概念/公式 5 步讲人话",
+        scope: "both",
+        description: "",
+        default_prompt: "",
+        recommended_mode: pendingPrompt.mode ?? "fast",
+        steps: [],
+        system_hint: "",
+        is_builtin: true,
+      });
+    }
+    window.setTimeout(() => textareaRef.current?.focus(), 0);
+  }, [pendingPrompt, sending, onConsumedPendingPrompt]);
 
   return (
     <div className="h-full flex flex-col">
+      {/* Compact Session Bar */}
+      <div className="px-3 py-1.5 border-b border-rule bg-paper/40 flex items-center justify-between gap-2 shrink-0">
+        <select
+          value={sessionId ?? ""}
+          disabled={sending}
+          onChange={(e) => {
+            const nextId = e.target.value;
+            if (!nextId) {
+              handleNewSession();
+              return;
+            }
+            setSessionId(nextId);
+            loadSessionMessages(nextId);
+          }}
+          className="flex-1 min-w-0 px-2 py-1 text-xs border border-rule rounded-[5px] bg-sheet text-ink truncate"
+          aria-label="切换历史会话"
+        >
+          <option value="">新对话</option>
+          {sessions.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.title || "单篇研读"}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          disabled={sending}
+          onClick={handleNewSession}
+          title="新建对话"
+          className="p-1 rounded-[5px] border border-rule bg-sheet text-ink-2 hover:text-accent disabled:opacity-40"
+        >
+          <Plus className="w-3.5 h-3.5" />
+        </button>
+        {messages.length > 0 && (
+          <button
+            type="button"
+            disabled={sending}
+            onClick={() => {
+              setSelectingForNote((v) => !v);
+              setSelectedMsgIds([]);
+            }}
+            title="勾选多条问答记录添加到本篇笔记"
+            className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-[5px] border text-[11px] disabled:opacity-40 shrink-0 ${
+              selectingForNote
+                ? "border-accent bg-[#e9f1ee] text-accent font-medium"
+                : "border-rule bg-sheet text-ink-2 hover:text-accent"
+            }`}
+          >
+            <ListChecks className="w-3 h-3" />
+            <span>选入笔记</span>
+          </button>
+        )}
+        {activeSession && (
+          <button
+            type="button"
+            disabled={sending}
+            onClick={() => setShowMemoryModal(true)}
+            title="查看/编辑会话记忆与钉选约束"
+            className="inline-flex items-center gap-1 px-1.5 py-1 rounded-[5px] border border-rule bg-sheet text-[11px] text-ink-2 hover:text-accent disabled:opacity-40 shrink-0"
+          >
+            <Pin className="w-3 h-3" />
+            <span>记忆</span>
+          </button>
+        )}
+        {sessionId && (
+          <button
+            type="button"
+            disabled={sending}
+            onClick={handleDeleteSession}
+            title="删除当前会话"
+            className="p-1 rounded-[5px] border border-rule bg-sheet text-ink-2 hover:text-unsupported disabled:opacity-40"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      <MethodologyBar
+        scope="paper"
+        selectedId={activeMethodology?.id}
+        disabled={sending}
+        onSelect={(m: MethodologyPublic, expandedPrompt: string) => {
+          setActiveMethodology(m);
+          if (isExploratoryMethodology(m.id)) {
+            setReasoningMode("exploratory");
+          }
+          setInput(expandedPrompt);
+          textareaRef.current?.focus();
+        }}
+      />
+
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {messages.length === 0 && (
+        {loadingHistory ? (
+          <div className="py-8 text-center text-xs text-ink-2">正在加载历史对话…</div>
+        ) : messages.length === 0 ? (
           <div className="py-8 text-center space-y-2">
             <p className="text-sm text-ink">向这篇论文提问</p>
             <p className="text-xs text-ink-2">
@@ -226,16 +596,37 @@ export function QaPanel({ paperId, paperTitle, onLocateCitation }: Props) {
               )}
             </div>
           </div>
-        )}
+        ) : null}
 
         {messages.map((msg) => (
           <div key={msg.id} className="space-y-1.5">
             {msg.role === "user" ? (
-              <div className="text-xs font-medium text-ink bg-paper px-3 py-2 rounded-[6px] border border-rule">
-                问：{msg.content}
+              <div className="flex items-start justify-end gap-2">
+                {selectingForNote && (
+                  <input
+                    type="checkbox"
+                    checked={selectedMsgIds.includes(msg.id)}
+                    onChange={() => toggleSelectMsg(msg.id)}
+                    className="mt-2 accent-accent shrink-0"
+                    aria-label="选择此条提问"
+                  />
+                )}
+                <div className="max-w-[85%] text-xs font-medium text-ink bg-[#e9f1ee] px-3 py-2 rounded-[10px] rounded-tr-[3px] border border-accent/25 whitespace-pre-wrap break-words">
+                  {msg.content}
+                </div>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="flex items-start gap-2">
+                {selectingForNote && msg.status !== "streaming" && (
+                  <input
+                    type="checkbox"
+                    checked={selectedMsgIds.includes(msg.id)}
+                    onChange={() => toggleSelectMsg(msg.id)}
+                    className="mt-1 accent-accent shrink-0"
+                    aria-label="选择此条回答"
+                  />
+                )}
+              <div className="space-y-2 max-w-[95%] flex-1 min-w-0">
                 {/* Collapsible Agentic research timeline (FR-18) */}
                 {msg.agentSteps && msg.agentSteps.length > 0 && (
                   <div className="border border-rule rounded-[6px] bg-paper/50 text-xs">
@@ -268,11 +659,36 @@ export function QaPanel({ paperId, paperTitle, onLocateCitation }: Props) {
                   </div>
                 )}
 
+                {msg.appliedMethodology && (
+                  <AppliedMethodologyBadge methodology={msg.appliedMethodology} />
+                )}
+
+                {msg.rewrittenQuery && <RewrittenQueryBanner query={msg.rewrittenQuery} compact />}
+
+                {msg.thinkingText && (
+                  <ThinkingProcessBlock thinkingText={msg.thinkingText} compact />
+                )}
+
                 {msg.stageText && (
                   <div className="text-xs text-ink-2">{msg.stageText}</div>
                 )}
 
-                {msg.content && renderCitedContent(msg)}
+                {msg.content && (
+                  <MarkdownWithCitations
+                    content={msg.content}
+                    citations={msg.citations}
+                    verdicts={msg.verdicts}
+                    onLocateCitation={onLocateCitation}
+                    compact
+                  />
+                )}
+
+                {msg.citations.length > 0 && (
+                  <CitationMediaStrip
+                    citations={msg.citations}
+                    onLocateCitation={onLocateCitation}
+                  />
+                )}
 
                 {msg.status === "refused" && (
                   <div className="pt-1">
@@ -331,7 +747,22 @@ export function QaPanel({ paperId, paperTitle, onLocateCitation }: Props) {
                       </div>
                     )}
 
-                    <div className="flex items-center gap-2 text-xs text-ink-2">
+                    <div className="flex items-center gap-2.5 text-xs text-ink-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => handleSaveAsNote(msg)}
+                        disabled={savedNoteIds[msg.id]}
+                        className={`inline-flex items-center gap-1 ${savedNoteIds[msg.id] ? "text-accent font-medium" : "hover:text-accent"}`}
+                        title="保存为双向锚定笔记（保留全部引用坐标）"
+                      >
+                        {savedNoteIds[msg.id] ? (
+                          <Check className="w-3.5 h-3.5" />
+                        ) : (
+                          <BookmarkPlus className="w-3.5 h-3.5" />
+                        )}
+                        <span>{savedNoteIds[msg.id] ? "已存为笔记" : "存为笔记"}</span>
+                      </button>
+                      <span className="text-rule">|</span>
                       <button
                         type="button"
                         onClick={() => api.submitFeedback(msg.id, "up")}
@@ -358,33 +789,145 @@ export function QaPanel({ paperId, paperTitle, onLocateCitation }: Props) {
                         <AlertTriangle className="w-3.5 h-3.5" />
                         <span>引用有误</span>
                       </button>
+                      {msg.modelName && (
+                        <span className="ml-auto font-mono text-[10px] text-ink-2/80">
+                          {msg.modelName}
+                        </span>
+                      )}
                     </div>
                   </div>
                 )}
+              </div>
               </div>
             )}
           </div>
         ))}
       </div>
 
+      {noteNotice && (
+        <div className="px-3 py-1.5 border-t border-accent/25 bg-[#e9f1ee]/80 flex items-center justify-between text-[11px] text-accent shrink-0">
+          <span>{noteNotice}</span>
+          <div className="flex items-center gap-2">
+            {onOpenNotes && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNoteNotice(null);
+                  onOpenNotes();
+                }}
+                className="font-medium underline"
+              >
+                去笔记页编辑
+              </button>
+            )}
+            <button type="button" onClick={() => setNoteNotice(null)} className="hover:text-ink">
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {selectingForNote && (
+        <div className="px-3 py-2 border-t border-accent/30 bg-paper/90 space-y-1.5 shrink-0">
+          <div className="flex items-center justify-between text-[11px] text-ink">
+            <span>已选择 {selectedMsgIds.length} 条聊天记录</span>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectingForNote(false);
+                setSelectedMsgIds([]);
+              }}
+              className="text-ink-2 hover:text-ink"
+            >
+              取消
+            </button>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <select
+              value={targetNoteId}
+              onChange={(e) => setTargetNoteId(e.target.value)}
+              className="flex-1 min-w-0 px-2 py-1 text-xs border border-rule rounded-[5px] bg-sheet text-ink"
+            >
+              <option value="__new__">存为新笔记</option>
+              {paperNotes.map((n) => (
+                <option key={n.id} value={n.id}>
+                  追加到：{n.content_md.split("\n")[0]?.replace(/^#+\s*/, "").slice(0, 20) || "未命名笔记"}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={selectedMsgIds.length === 0 || savingBatch}
+              onClick={handleSaveSelectedToNote}
+              className="px-2.5 py-1 rounded-[5px] bg-accent hover:bg-[#1c463b] text-white text-xs font-medium disabled:opacity-40 shrink-0"
+            >
+              {savingBatch ? "保存中…" : "加入笔记"}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Input box */}
       <div className="p-3 border-t border-rule bg-sheet shrink-0">
+        {activeMethodology && (
+          <div className="mb-1.5 flex items-center justify-between gap-2 px-2.5 py-1 rounded-[6px] border border-accent/30 bg-[#e9f1ee]/80 text-[11px] text-accent">
+            <span className="truncate">
+              已套用方法论：<strong>{activeMethodology.name}</strong>（可直接编辑下方内容后发送）
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveMethodology(null)}
+              className="p-0.5 hover:text-ink shrink-0"
+              title="取消套用该方法论"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+        {activeMention && mentionCandidates.length > 0 && (
+          <MethodologyMentionPopover
+            methodologies={mentionCandidates}
+            query={activeMention.query}
+            activeIndex={Math.min(mentionIdx, mentionCandidates.length - 1)}
+            onHover={setMentionIdx}
+            onSelect={handlePickMention}
+          />
+        )}
         <div className="border border-rule rounded-[8px] bg-paper/40 focus-within:border-accent">
           <textarea
             ref={textareaRef}
-            rows={2}
+            rows={3}
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => {
+              const val = e.target.value;
+              setInput(val);
+              const nextM = extractMentionAtCursor(val, e.target.selectionStart ?? val.length);
+              setActiveMention(nextM);
+              setMentionIdx(0);
+            }}
             onKeyDown={(e) => {
+              if (
+                activeMention &&
+                handleMentionKeyDown(
+                  e,
+                  mentionCandidates,
+                  mentionIdx,
+                  setMentionIdx,
+                  handlePickMention,
+                  () => setActiveMention(null)
+                )
+              ) {
+                return;
+              }
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                 e.preventDefault();
                 handleSend();
               }
             }}
-            placeholder="问这篇论文…（Cmd/Ctrl+Enter 发送）"
+            placeholder="问这篇论文… 输入 @ 可主动调用方法论（Cmd/Ctrl+Enter 发送）"
             className="w-full px-3 py-2 bg-transparent text-sm text-ink resize-none focus:outline-none"
           />
-          <div className="px-2.5 py-1.5 flex items-center justify-between border-t border-rule/60">
+          <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 border-t border-rule/60 flex-wrap">
             <div className="flex items-center gap-1 text-[11px]">
               {(
                 [
@@ -406,6 +949,40 @@ export function QaPanel({ paperId, paperTitle, onLocateCitation }: Props) {
                   {mLabel}
                 </button>
               ))}
+              <span className="text-rule mx-0.5">|</span>
+              <button
+                type="button"
+                onClick={() =>
+                  setReasoningMode((r) => (r === "grounded" ? "exploratory" : "grounded"))
+                }
+                title={
+                  reasoningMode === "exploratory"
+                    ? "思辨推演已开启：保留原文 [n] 锚点，同时允许发散批判与研究推演"
+                    : "严格溯源模式：点击可切换为思辨推演模式"
+                }
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] border transition-colors ${
+                  reasoningMode === "exploratory"
+                    ? "border-[#e6c396] bg-[#fdf3e7] text-[#9a5b13] font-medium"
+                    : "border-transparent text-ink-2 hover:text-ink"
+                }`}
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>{reasoningMode === "exploratory" ? "思辨推演" : "严格溯源"}</span>
+              </button>
+              <ModelSelector
+                value={selectedModel}
+                onChange={setSelectedModel}
+                disabled={sending}
+                placement="top"
+                compact
+              />
+              <ThinkingDepthSelector
+                value={thinkingDepth}
+                onChange={setThinkingDepth}
+                disabled={sending}
+                placement="top"
+                compact
+              />
             </div>
             <button
               type="button"
@@ -419,6 +996,15 @@ export function QaPanel({ paperId, paperTitle, onLocateCitation }: Props) {
           </div>
         </div>
       </div>
+      {showMemoryModal && activeSession && (
+        <SessionMemoryModal
+          session={activeSession}
+          onUpdated={(updated) =>
+            setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
+          }
+          onClose={() => setShowMemoryModal(false)}
+        />
+      )}
     </div>
   );
 }

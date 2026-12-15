@@ -356,3 +356,52 @@ class PaperService:
         if not path.exists():
             raise AppError("PAGE_IMAGE_NOT_FOUND", "页面渲染图不存在。", 404)
         return path
+
+    def get_block_image(self, user_id: str, paper_id: str, block_id: str) -> Path:
+        paper = self._get_owned_paper(user_id, paper_id)
+        parsed = self.get_parsed_document(user_id, paper_id)
+        blk = next((b for b in parsed.blocks if b.id == block_id), None)
+        if blk is None:
+            raise AppError("BLOCK_NOT_FOUND", "未找到对应的论文图表块。", 404)
+
+        # 1. Prefer pre-extracted figure image if available on disk
+        if blk.image_path:
+            existing = self.storage.get_path(blk.image_path)
+            if existing.exists():
+                return existing
+
+        # 2. Otherwise crop from PDF using block bbox and cache PNG
+        safe_id = "".join(c if c.isalnum() or c in "-_" else "_" for c in block_id)
+        cache_key = str(Path("papers") / paper_id / "blocks" / f"{safe_id}.png")
+        cache_path = self.storage.get_path(cache_key)
+        if cache_path.exists():
+            return cache_path
+
+        if not blk.spans:
+            raise AppError("BLOCK_NO_COORDS", "该内容块缺少页面坐标，无法裁剪预览图。", 404)
+
+        pdf_path = self.storage.get_path(paper.storage_key)
+        if not pdf_path.exists():
+            raise AppError("FILE_MISSING", "原始 PDF 文件不存在。", 404)
+
+        span = blk.spans[0]
+        doc = pymupdf.open(str(pdf_path))  # type: ignore[no-untyped-call]
+        try:
+            if span.page < 0 or span.page >= doc.page_count:
+                raise AppError("PAGE_OUT_OF_RANGE", "页码超出范围。", 404)
+            page = doc.load_page(span.page)
+            pad = 6.0
+            clip = pymupdf.Rect(
+                max(0.0, span.bbox.x0 - pad),
+                max(0.0, span.bbox.y0 - pad),
+                min(float(page.rect.width), span.bbox.x1 + pad),
+                min(float(page.rect.height), span.bbox.y1 + pad),
+            )
+            if clip.is_empty or clip.width < 4 or clip.height < 4:
+                clip = page.rect
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(2.0, 2.0), clip=clip)
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            pix.save(str(cache_path))
+            return cache_path
+        finally:
+            doc.close()  # type: ignore[no-untyped-call]

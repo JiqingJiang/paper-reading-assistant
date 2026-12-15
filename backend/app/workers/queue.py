@@ -11,7 +11,7 @@ from sqlalchemy import CursorResult, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.db.base import new_uuid7, utcnow
-from app.db.models import JobORM
+from app.db.models import JobORM, PaperORM
 from app.domain.job import JobRecord, JobType
 
 BACKOFF_SECONDS = (30, 120, 600)
@@ -135,6 +135,13 @@ class JobQueue:
             if job.attempts >= job.max_attempts:
                 job.status = "failed"
                 job.error = "任务执行超时且已达到最大重试次数。"
+                if job.type == "parse":
+                    paper_id = str((job.payload or {}).get("paper_id", ""))
+                    paper = db.get(PaperORM, paper_id) if paper_id else None
+                    if paper is not None and paper.status in ("queued", "parsing", "indexing"):
+                        paper.status = "failed"
+                        paper.status_detail = "解析或索引超时"
+                        paper.error_message = job.error
             else:
                 job.status = "pending"
                 job.locked_by = None

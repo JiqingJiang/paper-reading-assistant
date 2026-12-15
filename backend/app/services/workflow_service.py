@@ -471,10 +471,19 @@ class WorkflowService:
         )
         if note is None:
             raise AppError("NOTE_NOT_FOUND", "未找到该笔记。", 404)
+        fields = req.model_fields_set
         if req.content_md is not None:
             note.content_md = req.content_md
         if req.tags is not None:
             note.tags = req.tags
+        if "paper_id" in fields:
+            if req.paper_id:
+                self._get_owned_papers(user_id, [req.paper_id])
+            note.paper_id = req.paper_id
+        if "collection_id" in fields:
+            note.collection_id = req.collection_id
+        if "source_ref" in fields and req.source_ref is not None:
+            note.source_ref = dict(req.source_ref)
         self.db.commit()
         self.db.refresh(note)
         return NotePublic.model_validate(note)

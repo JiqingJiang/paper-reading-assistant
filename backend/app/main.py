@@ -17,6 +17,8 @@ from app.api.routers import (
     auth,
     chat,
     collections,
+    llm_providers,
+    methodologies,
     papers,
     system,
     workflows,
@@ -113,6 +115,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(papers.router, prefix="/api")
     app.include_router(collections.router, prefix="/api")
     app.include_router(chat.router, prefix="/api")
+    app.include_router(methodologies.router, prefix="/api")
+    app.include_router(llm_providers.router, prefix="/api")
     app.include_router(workflows.router, prefix="/api")
     app.include_router(admin_evals.router, prefix="/api")
     return app

@@ -18,7 +18,7 @@ if [ ! -d "frontend/node_modules" ]; then
 fi
 
 echo ">>> [4/4] 启动 PaperLens 后端 (8000) 与前端 (5173)..."
-(cd backend && uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload) &
+(cd backend && uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir app) &
 API_PID=$!
 
 (cd frontend && npm run dev) &
