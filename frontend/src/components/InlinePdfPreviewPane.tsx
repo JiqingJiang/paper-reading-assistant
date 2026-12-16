@@ -168,7 +168,7 @@ export function InlinePdfPreviewPane({
               fromSessionId: sessionId ?? undefined,
             }}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rule bg-paper/60 hover:bg-paper text-xs font-medium text-ink-2 hover:text-accent whitespace-nowrap transition-colors"
-            title="打开完整单篇精读页（含章节目录与速读卡）"
+            title="打开完整单篇精读页（含章节目录与结构化解析）"
           >
             <span>完整精读</span>
             <ExternalLink className="w-3 h-3" />

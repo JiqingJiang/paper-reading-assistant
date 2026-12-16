@@ -44,11 +44,11 @@ import {
 } from "@/components/CitationMediaStrip";
 import { InlinePdfPreviewPane } from "@/components/InlinePdfPreviewPane";
 import { MarkdownWithCitations, getCitationBadgeMeta } from "@/components/MarkdownWithCitations";
-import { formatMethodologyPrompt } from "@/components/MethodologyBar";
 import {
   MethodologyMentionPopover,
   applyMentionToInput,
   extractMentionAtCursor,
+  formatMethodologyPrompt,
   type ActiveMention,
 } from "@/components/MethodologyMentionPopover";
 import {

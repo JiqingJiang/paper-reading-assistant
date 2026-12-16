@@ -12,7 +12,6 @@ export type ParsedBlock = components["schemas"]["Block"];
 export type ParseQuality = components["schemas"]["ParseQuality"];
 export type ChatSessionPublic = components["schemas"]["ChatSessionPublic"];
 export type ChatMessagePublic = components["schemas"]["ChatMessagePublic"];
-export type PaperCardPublic = components["schemas"]["PaperCardPublic"];
 export type NotePublic = components["schemas"]["NotePublic"];
 
 export interface DemoSampleResponse {
@@ -354,9 +353,6 @@ export const api = {
         error_category: opts?.errorCategory ?? null,
       }),
     }),
-  getPaperCard: (paperId: string) => apiRequest<PaperCardPublic>(`/papers/${paperId}/card`),
-  regeneratePaperCard: (paperId: string) =>
-    apiRequest<PaperCardPublic>(`/papers/${paperId}/card/regenerate`, { method: "POST" }),
   listMethodologies: (scope: "all" | "paper" | "multi" = "all") =>
     apiRequest<MethodologyPublic[]>(`/methodologies?scope=${scope}`),
   createMethodology: (payload: {

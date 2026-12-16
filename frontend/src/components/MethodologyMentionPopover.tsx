@@ -1,6 +1,25 @@
 import { Sparkles } from "lucide-react";
 import type { MethodologyPublic } from "@/api/client";
-import { formatMethodologyPrompt } from "@/components/MethodologyBar";
+
+/** Expand a methodology playbook into a full editable multi-question prompt. */
+export function formatMethodologyPrompt(
+  methodology: MethodologyPublic,
+  customFocus?: string
+): string {
+  const header = customFocus?.trim()
+    ? `请按「${methodology.name}」分析（聚焦：${customFocus.trim()}）：`
+    : `请按「${methodology.name}」逐条分析：`;
+  if (!methodology.steps || methodology.steps.length === 0) {
+    return customFocus?.trim() || methodology.default_prompt;
+  }
+  const body = methodology.steps
+    .map((st, idx) => {
+      const title = st.title.match(/^\d+\./) ? st.title : `${idx + 1}. ${st.title}`;
+      return `${title}：${st.question}`;
+    })
+    .join("\n");
+  return `${header}\n${body}`;
+}
 
 export interface ActiveMention {
   start: number;

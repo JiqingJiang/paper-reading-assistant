@@ -9,8 +9,6 @@ import {
   CloudUpload,
   FileText,
   FolderPlus,
-  LayoutGrid,
-  List,
   Pencil,
   RotateCw,
   Search,
@@ -94,7 +92,6 @@ export function LibraryPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [targetCollectionId, setTargetCollectionId] = useState("");
   const [isDragging, setIsDragging] = useState(false);
@@ -398,52 +395,37 @@ export function LibraryPage() {
             </div>
           )}
 
-          {/* Grid / List Toggle */}
-          <div className="inline-flex items-center p-1 rounded-xl bg-sheet border border-rule/90 shadow-sm">
-            <button
-              type="button"
-              onClick={() => setViewMode("grid")}
-              title="卡片视图"
-              aria-label="卡片视图"
-              className={`p-1.5 rounded-lg transition-colors ${
-                viewMode === "grid"
-                  ? "bg-accent-soft text-accent"
-                  : "text-ink-2 hover:text-ink"
-              }`}
-            >
-              <LayoutGrid className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("list")}
-              title="列表视图"
-              aria-label="列表视图"
-              className={`p-1.5 rounded-lg transition-colors ${
-                viewMode === "list"
-                  ? "bg-accent-soft text-accent"
-                  : "text-ink-2 hover:text-ink"
-              }`}
-            >
-              <List className="w-4 h-4" />
-            </button>
-          </div>
+          {papers.length > 0 && (
+            <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-rule/80 bg-sheet text-xs text-ink-2 hover:text-ink cursor-pointer select-none shadow-sm">
+              <input
+                type="checkbox"
+                className="rounded accent-accent cursor-pointer"
+                checked={selectedIds.length === papers.length && papers.length > 0}
+                onChange={(e) =>
+                  setSelectedIds(e.target.checked ? papers.map((p) => p.id) : [])
+                }
+                aria-label="全选论文"
+              />
+              <span>全选</span>
+            </label>
+          )}
         </div>
       </div>
 
       {/* Main Content */}
       {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {[1, 2, 3, 4, 5, 6].map((n) => (
+        <div className="space-y-2.5">
+          {[1, 2, 3, 4, 5].map((n) => (
             <div
               key={n}
-              className="rounded-2xl border border-rule/80 bg-sheet p-5 shadow-card animate-pulse space-y-3"
+              className="flex items-center gap-4 rounded-2xl border border-rule/80 bg-sheet px-5 py-4 shadow-card animate-pulse"
             >
-              <div className="flex items-center justify-between">
-                <div className="w-9 h-9 rounded-xl bg-paper" />
-                <div className="w-20 h-5 rounded-full bg-paper" />
+              <div className="w-9 h-9 rounded-xl bg-paper shrink-0" />
+              <div className="flex-1 space-y-2">
+                <div className="h-4 bg-paper rounded w-2/3" />
+                <div className="h-3 bg-paper rounded w-1/3" />
               </div>
-              <div className="h-4 bg-paper rounded w-4/5" />
-              <div className="h-3 bg-paper rounded w-3/5" />
+              <div className="w-24 h-6 rounded-full bg-paper shrink-0" />
             </div>
           ))}
         </div>
@@ -510,80 +492,76 @@ export function LibraryPage() {
             </div>
           </div>
         </div>
-      ) : viewMode === "grid" ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      ) : (
+        <div className="space-y-2.5">
           {papers.map((paper) => {
             const checked = selectedIds.includes(paper.id);
             return (
               <article
                 key={paper.id}
-                className={`group relative flex flex-col rounded-2xl border bg-sheet p-5 shadow-card hover:shadow-card-hover hover:-translate-y-0.5 transition-all duration-200 ${
-                  checked ? "border-accent ring-2 ring-accent/15" : "border-rule/80 hover:border-accent/35"
+                className={`group flex flex-col sm:flex-row sm:items-center gap-3.5 rounded-2xl border bg-sheet px-5 py-3.5 shadow-card hover:shadow-card-hover transition-all duration-150 ${
+                  checked
+                    ? "border-accent ring-2 ring-accent/15"
+                    : "border-rule/80 hover:border-accent/35"
                 }`}
               >
-                {/* Top Row: Cover Icon + Status + Checkbox */}
-                <div className="flex items-start justify-between gap-3 mb-3.5">
-                  <div className="flex items-center gap-2.5">
-                    <div
-                      className={`w-10 h-10 rounded-xl bg-gradient-to-br flex items-center justify-center shrink-0 ${getCoverTone(paper.id)}`}
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <input
+                    type="checkbox"
+                    className="rounded accent-accent cursor-pointer shrink-0"
+                    checked={checked}
+                    onChange={() => toggleSelect(paper.id)}
+                    aria-label={`选择 ${paper.title || paper.filename}`}
+                  />
+                  <div
+                    className={`w-9 h-9 rounded-xl bg-gradient-to-br flex items-center justify-center shrink-0 ${getCoverTone(paper.id)}`}
+                  >
+                    <FileText className="w-[18px] h-[18px]" strokeWidth={1.85} />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <Link
+                      to={`/papers/${paper.id}`}
+                      className="block text-[14.5px] font-semibold text-ink group-hover:text-accent transition-colors truncate leading-snug"
+                      title={paper.title || paper.filename}
                     >
-                      <FileText className="w-5 h-5" strokeWidth={1.85} />
+                      {paper.title || paper.filename}
+                    </Link>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-2">
+                      <span className="truncate max-w-[260px]">
+                        {paper.authors?.length
+                          ? paper.authors.slice(0, 3).join(", ")
+                          : paper.filename}
+                      </span>
+                      {paper.year && (
+                        <span className="px-1.5 py-0.5 rounded bg-paper text-[11px] font-medium tabular-nums">
+                          {paper.year}
+                        </span>
+                      )}
+                      {paper.venue && (
+                        <span className="px-1.5 py-0.5 rounded bg-paper text-[11px] truncate max-w-[160px]">
+                          {paper.venue}
+                        </span>
+                      )}
+                      <span className="px-1.5 py-0.5 rounded bg-paper text-[11px] tabular-nums">
+                        {paper.page_count} 页
+                      </span>
+                      {(paper.tags ?? []).slice(0, 2).map((t) => (
+                        <span
+                          key={t}
+                          className="px-1.5 py-0.5 rounded bg-accent-soft/70 text-[11px] text-accent"
+                        >
+                          #{t}
+                        </span>
+                      ))}
                     </div>
-                    <PaperStatusBadge paper={paper} />
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    <input
-                      type="checkbox"
-                      className={`rounded accent-accent cursor-pointer transition-opacity ${
-                        checked ? "opacity-100" : "opacity-0 group-hover:opacity-100"
-                      }`}
-                      checked={checked}
-                      onChange={() => toggleSelect(paper.id)}
-                      aria-label={`选择 ${paper.title || paper.filename}`}
-                    />
                   </div>
                 </div>
 
-                {/* Title & Authors */}
-                <Link
-                  to={`/papers/${paper.id}`}
-                  className="text-[15px] font-semibold text-ink group-hover:text-accent transition-colors line-clamp-2 leading-snug mb-1.5"
-                >
-                  {paper.title || paper.filename}
-                </Link>
-                <p className="text-xs text-ink-2 line-clamp-1 mb-3">
-                  {paper.authors?.length ? paper.authors.slice(0, 3).join(", ") : paper.filename}
-                </p>
+                <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-7 sm:pl-0">
+                  <PaperStatusBadge paper={paper} />
 
-                {/* Metadata pills */}
-                <div className="flex flex-wrap items-center gap-1.5 mb-4">
-                  {paper.year && (
-                    <span className="px-2 py-0.5 rounded-md bg-paper text-[11px] font-medium text-ink-2 tabular-nums">
-                      {paper.year}
-                    </span>
-                  )}
-                  {paper.venue && (
-                    <span className="px-2 py-0.5 rounded-md bg-paper text-[11px] text-ink-2 truncate max-w-[140px]">
-                      {paper.venue}
-                    </span>
-                  )}
-                  <span className="px-2 py-0.5 rounded-md bg-paper text-[11px] text-ink-2 tabular-nums">
-                    {paper.page_count} 页
-                  </span>
-                  {(paper.tags ?? []).slice(0, 2).map((t) => (
-                    <span
-                      key={t}
-                      className="px-2 py-0.5 rounded-md bg-accent-soft/70 text-[11px] text-accent"
-                    >
-                      #{t}
-                    </span>
-                  ))}
-                </div>
-
-                {/* Card Footer */}
-                <div className="mt-auto pt-3 border-t border-rule/60 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-0.5">
                     <button
                       type="button"
                       onClick={() => setEditingPaper(paper)}
@@ -622,7 +600,7 @@ export function LibraryPage() {
 
                   <Link
                     to={`/papers/${paper.id}`}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-paper group-hover:bg-accent-soft text-xs font-semibold text-ink group-hover:text-accent transition-colors"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-paper group-hover:bg-accent-soft text-xs font-semibold text-ink group-hover:text-accent whitespace-nowrap transition-colors"
                   >
                     <span>开始精读</span>
                     <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
@@ -631,103 +609,6 @@ export function LibraryPage() {
               </article>
             );
           })}
-        </div>
-      ) : (
-        <div className="bg-sheet border border-rule/80 rounded-2xl shadow-card overflow-hidden">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-rule/80 bg-paper/70 text-[12px] text-ink-2">
-                <th className="py-3 pl-5 pr-2 w-10">
-                  <input
-                    type="checkbox"
-                    className="rounded accent-accent"
-                    checked={selectedIds.length === papers.length && papers.length > 0}
-                    onChange={(e) =>
-                      setSelectedIds(e.target.checked ? papers.map((p) => p.id) : [])
-                    }
-                    aria-label="全选"
-                  />
-                </th>
-                <th className="py-3 px-3 font-medium">标题</th>
-                <th className="py-3 px-3 font-medium w-44">作者</th>
-                <th className="py-3 px-3 font-medium w-16">年份</th>
-                <th className="py-3 px-3 font-medium w-36">状态</th>
-                <th className="py-3 pl-2 pr-5 w-28 text-right font-medium">操作</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-rule/60 text-sm">
-              {papers.map((paper) => (
-                <tr key={paper.id} className="group hover:bg-paper/60 transition-colors">
-                  <td className="py-3.5 pl-5 pr-2 align-top">
-                    <input
-                      type="checkbox"
-                      className="rounded accent-accent mt-0.5"
-                      checked={selectedIds.includes(paper.id)}
-                      onChange={() => toggleSelect(paper.id)}
-                      aria-label={`选择 ${paper.title || paper.filename}`}
-                    />
-                  </td>
-                  <td className="py-3.5 px-3 align-top">
-                    <Link
-                      to={`/papers/${paper.id}`}
-                      className="font-semibold text-ink group-hover:text-accent transition-colors block leading-snug"
-                    >
-                      {paper.title || paper.filename}
-                    </Link>
-                    <span className="text-xs text-ink-2 mt-0.5 block">
-                      {paper.filename} · {paper.page_count} 页
-                      {paper.venue ? ` · ${paper.venue}` : ""}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-3 align-top text-xs text-ink-2">
-                    {paper.authors?.length ? paper.authors.slice(0, 2).join(", ") : "—"}
-                  </td>
-                  <td className="py-3.5 px-3 align-top text-xs text-ink-2 tabular-nums">
-                    {paper.year ?? "—"}
-                  </td>
-                  <td className="py-3.5 px-3 align-top">
-                    <PaperStatusBadge paper={paper} />
-                  </td>
-                  <td className="py-3.5 pl-2 pr-5 align-top text-right whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => setEditingPaper(paper)}
-                      title="编辑文献信息"
-                      className="p-1.5 rounded-lg text-ink-2 hover:text-accent hover:bg-accent-soft mr-0.5 transition-colors"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    {paper.status === "failed" && (
-                      <button
-                        type="button"
-                        onClick={() => api.reparsePaper(paper.id, "high")}
-                        title="重新解析（高精度）"
-                        className="p-1.5 rounded-lg text-ink-2 hover:text-accent hover:bg-accent-soft mr-0.5 transition-colors"
-                      >
-                        <RotateCw className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            `${zhCN.library.deleteConfirmTitle}\n${zhCN.library.deleteConfirmDesc}`
-                          )
-                        ) {
-                          deleteMutation.mutate(paper.id);
-                        }
-                      }}
-                      title="删除论文"
-                      className="p-1.5 rounded-lg text-ink-2 hover:text-unsupported hover:bg-red-50 transition-colors"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       )}
 
