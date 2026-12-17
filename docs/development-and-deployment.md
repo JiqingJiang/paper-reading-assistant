@@ -94,6 +94,7 @@ docker compose up -d --build
 1. 将 `.env` 中 `QDRANT_MODE=server`、`APP_EMBEDDED_WORKER=false`，由独立 `worker` 容器消费任务队列。
 2. 修改 `SECRET_KEY` 为高强度随机串，按需设置 `REGISTRATION_MODE=invite` 或 `closed`。
 3. 定期使用 `scripts/backup.sh` 备份关系库与 `data/` 文件存储目录；可用 `scripts/loadtest.py` 做基础并发压测。
+4. **单容器在线演示沙盒**（Hugging Face Spaces / ModelScope Studio）：根目录 `Dockerfile` 与 `deploy/hf-entrypoint.sh` 支持前后端合包单容器运行（默认 `PORT=7860`、`SANDBOX_MODE=true`，自动执行单用户上传篇数上限与到期清理），可通过 `scripts/deploy_hf_space.sh` 一键推送。
 
 ## 6. 常见问题排查
 

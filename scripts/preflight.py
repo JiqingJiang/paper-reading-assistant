@@ -1,4 +1,4 @@
-"""Cross-platform preflight environment check for PaperLens (specs/10 §2.1)."""
+"""Cross-platform preflight environment check for PaperLens (docs/development-and-deployment.md)."""
 
 from __future__ import annotations
 

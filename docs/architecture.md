@@ -54,12 +54,30 @@ flowchart TB
   P & IX & RT & AG & AN & EV --> D
 ```
 
-### 架构依赖铁律（由 `backend/tests/test_architecture_rules.py` 强制校验）
+### 2.1 架构依赖铁律（由 `backend/tests/test_architecture_rules.py` 强制校验）
 1. `domain/` 为纯 Pydantic 模型层，禁止导入 `fastapi`、`sqlalchemy`、`llama_index`、`langgraph`、`mineru` 或本项目其他层。
-2. `api/routers/` 只调用 `services/`，不直接越层调用 `parsing`、`indexing`、`retrieval`、`answering` 或 `adapters`。
+2. `api/routers/` 只调用 `services/`、`domain/`、`api/deps.py` 与 `config.py`，不直接越层调用 `db`、`parsing`、`indexing`、`retrieval`、`answering`、`agent` 或 `adapters`。
 3. `llama_index` 仅限 `indexing/`、`retrieval/`、`adapters/`；`langgraph` 仅限 `agent/`，对外统一返回 `domain` 模型，避免上层与特定框架耦合。
-4. PDF 解析器仅限 `adapters/parsers/`，`parsing/` 层只面向统一 `ParsedDocument` 抽象工作。
-5. 所有向量库查询必须在 `adapters/vectorstore/` 层强制注入 `user_id` 与允许的 `paper_id` 过滤条件，上层无法绕过租户隔离。
+4. PDF 解析器（`mineru` / `magic_pdf`）仅限 `adapters/parsers/`，`parsing/` 层只面向统一 `ParsedDocument` 抽象工作。
+5. `workers/` 与 `api/routers/` 互不导入；所有向量库查询必须在 `adapters/vectorstore/` 层强制注入 `user_id` 与允许的 `paper_id` 过滤条件。
+
+### 2.2 核心代码目录地图（供新会话定点定位，无需全仓扫描）
+
+**后端（`backend/app/`）**：
+- `api/routers/`：HTTP 与 SSE 路由入口（`auth.py`、`papers.py`、`collections.py`、`chat.py`、`llm_providers.py`、`methodologies.py`、`workflows.py`、`telemetry.py`、`admin_evals.py`、`admin_invites.py`、`system.py`）
+- `services/`：业务编排层（`paper_service.py`、`chat_service.py`、`llm_provider_service.py`、`methodology_service.py`、`workflow_service.py`、`telemetry_service.py`、`admin_service.py`）
+- `domain/`：纯 Pydantic 领域契约（`document.py`、`chunk.py`、`citation.py`、`agent.py`、`paper.py`、`llm_provider.py` 等）
+- `parsing/` & `indexing/`：解析后处理（`parsing/postprocess.py`）与结构化切块入库（`indexing/chunker.py`、`indexer.py`、`sparse.py`）
+- `retrieval/` & `agent/` & `answering/`：混合检索与原文定位（`retrieval/pipeline.py`、`locator.py`）、LangGraph 研究循环与 6 工具（`agent/graph.py`、`tools.py`）、上下文裁剪/引用后处理/核验（`answering/context_manager.py`、`postprocess.py`、`verifier.py`）
+- `prompts/`：带版本号的系统提示词模板（`answer_system.v2.md`、`verify_citations.v1.md`）与加载器（`loader.py`）
+- `adapters/`：外部基础设施封装（`parsers/`、`vectorstore/`、`llm/`、`embedding/`、`rerank/`、`storage/`、`security/`）
+- `db/` & `workers/` & `evals/`：ORM 模型（`db/models.py`）、轻量数据库队列（`workers/queue.py`、`main.py`）、离线评测与版面回归（`evals/run.py`、`runner.py`、`ragas_eval.py`、`parser_regression.py`）
+
+**前端（`frontend/src/`）**：
+- `api/`：后端请求封装（`client.ts`）、OpenAPI 类型契约（`schema.d.ts`）与静默飞轮埋点（`telemetry.ts`）
+- `pages/`：路由级页面（`LibraryPage.tsx` 文献库、`ReaderPage.tsx` 三栏精读、`ChatPage.tsx` 跨篇对话、`CollectionPage.tsx` 合集、`MethodologiesPage.tsx` 方法论、`NotesPage.tsx` 笔记、`EvalsPage.tsx` 评测监控台、`SettingsPage.tsx` 多模型设置、`LoginPage.tsx` 登录）
+- `components/`：核心交互组件（`QaPanel.tsx` 流式问答与秒点跳页、`MarkdownWithCitations.tsx` 行内角标合并渲染、`PdfPageCanvas.tsx` / `ParsedPanel.tsx` PDF 与结构化阅读视图、`ModelSelector.tsx` 模型与思考档位切换、`PaperNotesPanel.tsx` / `NoteAiChatPanel.tsx` 笔记伴读）
+- `stores/` & `styles/`：鉴权状态（`authStore.ts`）与全局设计令牌（`styles/tokens.css`）
 
 ## 3. 进程模型与轻量任务队列
 

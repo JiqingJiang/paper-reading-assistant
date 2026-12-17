@@ -1,26 +1,23 @@
-# PaperLens 技术文档中心
+# PaperLens 项目文档与活规格中心（SDD Living Specs）
 
-PaperLens 是一款面向学术论文精读、可溯源问答与检索评测的全栈 AI 应用，基于 **FastAPI + SQLAlchemy + Qdrant + LangGraph + LiteLLM + 官方 RAGAS** 与 **React + TypeScript + Vite + Tailwind CSS** 构建，支持本地零 Docker 一键运行与 Docker Compose 生产部署。
+PaperLens 是基于 **FastAPI + SQLAlchemy + Qdrant + LangGraph + LiteLLM + 官方 RAGAS** 与 **React + TypeScript + Vite + Tailwind CSS** 构建的学术文献研读助手。
 
-## 文档导航
+本项目**全程采用 SDD（规范驱动开发）**：本目录（`docs/`）是唯一现行有效的项目规格与技术文档中心，供开发者与 AI Agent 按需定点读取。
+
+## 核心规格与文档导航
 
 | 文档 | 内容说明 |
 |---|---|
-| [系统架构与技术选型](architecture.md) | 前后端分层、目录职责、依赖边界铁律、SSE 问答时序、LiteLLM 多供应商接入、Qdrant 双模式与轻量 DB 队列设计 |
-| [解析、检索与 Agent 引擎](rag-and-agent.md) | 复杂 PDF 解析与参考文献分块入库、混合检索（Dense + BM25 + RRF + Rerank）与性能优化、LangGraph 多步路由与 6 个只读学术工具、上下文记忆与方法论注入、引用核验与荧光笔高亮 |
-| [评测体系与全链路可观测监控](evaluation-and-observability.md) | `arxiv_bench30` 开源 3 篇论文 30 题六分类基准、官方 `ragas` 四项端到端指标、定向优化前后实测对比、全链路瀑布耗时 Trace 与一键坏例回流 |
-| [本地开发、测试与部署指南](development-and-deployment.md) | 环境预检、`.env` 与多供应商配置、一键启动脚本、前后端自动化测试命令、Docker Compose 生产部署与常见问题排查 |
-| [工程决策与问题复盘](decisions/README.md) | 真实使用中暴露的典型问题现象、深度根因分析、架构决策与修复范围沉淀 |
+| [系统架构与代码地图](architecture.md) | 技术栈、分层依赖铁律、前后端核心代码目录地图、SSE 契约、多供应商调度与 API 摘要 |
+| [核心研发规范（Core Guidelines）](core-guidelines/README.md) | 编号硬性研发规则（`CG-G*` / `CG-B*` / `CG-F*` / `CG-P*`），供编码与 `/review` 直接引用 |
+| [防御性工程模式（Defensive Patterns）](defensive-patterns/README.md) | 并发缓存、跨语言检索拒答、块级核验、流式引用渲染等易复发暗坑与防护模式 |
+| [解析、检索与 Agent 引擎](rag-and-agent.md) | PDF 解析、结构感知切块、混合检索、LangGraph 多步路由、6 个受控工具与引用核验规格 |
+| [评测体系与可观测监控](evaluation-and-observability.md) | `smoke20` / `arxiv_bench30`、RAGAS 指标、版面回归、Trace 耗时瀑布与数据飞轮 |
+| [安全与隐私设计](security-and-privacy.md) | 多租户隔离、密钥加密、SSRF 防护与零 PII 数据飞轮边界 |
+| [测试与验证策略](testing.md) | 测试分层、按改动面最小精准选跑规则与测试隔离要求 |
+| [本地开发与生产部署](development-and-deployment.md) | 环境预检、`.env` 配置、一键启动与 Docker Compose 部署指南 |
 
-## 核心能力速览
-
-- **复杂版面解析与三栏阅读器**：支持 MinerU / PyMuPDF 双后端解析，抽取正文、表格、图表、公式与参考文献；前端提供 PDF 原文、版面框叠加层、结构化解析、速读卡与双向笔记联动。
-- **结构化混合检索与精准溯源**：按章节、图表、公式与参考文献分块，结合 Qdrant 稠密检索 + 中文 jieba BM25 稀疏检索 + RRF 融合 + 重排 + 批量邻接扩展；每条结论附带可点击引文角标与图表缩略条，点击直接回跳 PDF 原文并高亮定位。
-- **多步 Agent 引擎与多模型按次切换**：基于 LangGraph 按意图自动在 Fast RAG 与 Agentic Research 间路由，内置 6 个只读受控学术工具；基于 LiteLLM 支持配置多家大模型供应商，并可在每次对话时动态选择模型与思考深度。
-- **精读方法论与会话记忆**：支持内置及自定义论文精读模板（提问框 `@` 快捷注入），由上下文管理器按 token 预算维护多轮历史与会话长期记忆摘要。
-- **离线评测与全链路 Trace 监控**：内置开源 `arxiv_bench30` 评测集与官方 `ragas` 评测模块，提供双 Tab 监控台查看各阶段毫秒耗时、四路召回分、思考轨迹，并支持一键将坏例沉淀回回归集。
-
-## 相关参考
-- 规格单一事实源：`../specs/01` ～ `../specs/12`
-- 顶层研发规范：`../AGENTS.md`
-- 生产部署说明：`../deploy/README.md`
+## 关联入口
+- 上下文加载路由总入口：[../AGENTS.md](../AGENTS.md)（`CLAUDE.md` 软链接至此）
+- 开发过程经验与决策记录：[../.agents/notes/README.md](../.agents/notes/README.md)（收口后按需沉淀）
+- 生产部署配置说明：[../deploy/README.md](../deploy/README.md)

@@ -1,4 +1,4 @@
-"""20-concurrency SSE QA load test script (specs/10 §1)."""
+"""20-concurrency SSE QA load test script (docs/evaluation-and-observability.md)."""
 
 from __future__ import annotations
 

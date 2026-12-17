@@ -1,7 +1,7 @@
-# Agent Note: 英文论文中文提问误拒答的跨语言检索与拒答门禁改造
+# 英文论文中文提问误拒答的跨语言检索与拒答门禁改造
 
-Status: implemented
 Date: 2026-12-18
+Status: active
 Issue: [#1](https://github.com/JiqingJiang/paper-reading-assistant/issues/1)
 
 ## 问题
@@ -28,16 +28,4 @@ Issue: [#1](https://github.com/JiqingJiang/paper-reading-assistant/issues/1)
 
 ## 影响
 
-在线跨语言灰区问题现在会进入 LLM 生成阶段，由模型判断证据是否充分并决定是否输出 `<<NO_ANSWER>>`，在极端无关但 Rerank 处于 `lexical_fallback` 的场景下会多一次 LLM 调用，换取零误拒答体验。跨语言提问在 `len(queries) > 1` 时会并行发起最多 2 次带缓存的 Rerank 请求，端到端延迟基本持平。离线 `smoke20` 评测 `recall_at_8` 保持 `1.0000`，`refusal_f1` 由 `0.8000` 升至 `0.8889`，`citation_precision` 由 `0.8750` 升至 `0.9375`，后端 63 项单测与架构规则全部通过。
-
-## 改动范围
-
-- `backend/app/domain/chunk.py`：新增 `RerankSource` 类型与 `RetrievalResult.rerank_source`。
-- `backend/app/domain/agent.py`：`AgentRunResult` 复用 `RerankSource` 并新增 `rerank_source`。
-- `backend/app/adapters/rerank/client.py`：新增 `rerank_with_source()` 返回打分来源，保留 `rerank()` 兼容封装。
-- `backend/app/retrieval/pipeline.py`：`retrieve()` 与 `_prepare_queries()` 支持 `llm_client` 覆写；多查询并行独立 Rerank 取 `max`；为缓存加线程锁并跳过瞬时 `lexical_fallback` 缓存。
-- `backend/app/agent/tools.py`、`backend/app/agent/graph.py`：向检索透传 `llm_client` 并向上汇总 `rerank_source`。
-- `backend/app/services/chat_service.py`、`backend/app/evals/runner.py`：透传 `active_llm`；实施在线/离线分层拒答门禁；正常与拒答 Trace 均记录 `rerank_source`。
-- `backend/app/prompts/verify_citations.v1.md`：恢复历史清理误删的引用核验提示词模板。
-- `backend/pyproject.toml`：将 `httpx` 升级为 `httpx[socks]`，修复 SOCKS 代理环境下 `litellm` / `httpx` 缺少 `socksio` 导致的连接报错。
-- `backend/tests/unit/test_issue_fixes.py`：新增 Rerank 来源、跨语言翻译透传及在线/离线拒答矩阵回归单测。
+在线跨语言灰区问题现在会进入 LLM 生成阶段，由模型判断证据是否充分并决定是否输出 `<<NO_ANSWER>>`，在极端无关但 Rerank 处于 `lexical_fallback` 的场景下会多一次 LLM 调用，换取零误拒答体验。跨语言提问在 `len(queries) > 1` 时会并行发起最多 2 次带缓存的 Rerank 请求，端到端延迟基本持平。离线 `smoke20` 评测 `recall_at_8` 保持 `1.0000`，`refusal_f1` 由 `0.8000` 升至 `0.8889`，`citation_precision` 由 `0.8750` 升至 `0.9375`，后端单测与架构规则全部通过。

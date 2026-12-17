@@ -1,6 +1,6 @@
 # 评测目录（Evals）
 
-本目录存放评测配置、公开评测数据集元数据与离线评测报告。完整评测体系与实测结果见 [docs/evaluation-and-observability.md](../docs/evaluation-and-observability.md) 与 [specs/09-evaluation.md](../specs/09-evaluation.md)。
+本目录存放评测配置、公开评测数据集元数据与离线评测报告。完整评测体系与实测结果见 [docs/evaluation-and-observability.md](../docs/evaluation-and-observability.md)。
 
 ## 目录结构
 
