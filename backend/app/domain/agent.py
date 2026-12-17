@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app.domain.chunk import RetrievedChunk
+from app.domain.chunk import RerankSource, RetrievedChunk
 
 
 class AgentStep(BaseModel):
@@ -51,6 +51,7 @@ class AgentRunResult(BaseModel):
         "sufficient"
     )
     max_score: float = 0.0
+    rerank_source: RerankSource = "none"
     tokens_used: int = 0
     elapsed_ms: int = 0
     budget_snapshot: AgentBudgetSnapshot | None = None

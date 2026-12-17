@@ -17,9 +17,10 @@ from typing import Any
 import httpx
 from sqlalchemy.orm import Session
 
+from app.adapters.llm.client import LLMClient
 from app.adapters.storage.local import LocalFileStorage
 from app.config import Settings
-from app.domain.chunk import RetrievedChunk
+from app.domain.chunk import RerankSource, RetrievedChunk
 from app.domain.document import BlockType, ParsedDocument
 from app.indexing.tokenizer import count_tokens
 from app.retrieval.pipeline import RetrievalPipeline
@@ -124,6 +125,7 @@ class AcademicToolKit:
         user_id: str,
         allowed_paper_ids: list[str],
         retrieval: RetrievalPipeline,
+        llm_client: LLMClient | None = None,
     ) -> None:
         self.db = db
         self.settings = settings
@@ -131,6 +133,8 @@ class AcademicToolKit:
         self.allowed_paper_ids = list(allowed_paper_ids)
         self.allowed_set = set(allowed_paper_ids)
         self.retrieval = retrieval
+        self.llm_client = llm_client
+        self.last_rerank_source: RerankSource = "none"
         self.storage = LocalFileStorage(settings.data_dir)
 
     def _assert_paper_allowed(self, paper_id: str) -> None:
@@ -164,7 +168,9 @@ class AcademicToolKit:
             paper_ids=target_ids,
             top_k_single=5,
             top_k_multi=6,
+            llm_client=self.llm_client,
         )
+        self.last_rerank_source = res.rerank_source
         evs = res.evidences
         if kind:
             filtered = [e for e in evs if e.chunk.kind == kind]

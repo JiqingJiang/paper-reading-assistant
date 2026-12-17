@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import threading
 import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -18,7 +19,7 @@ from app.adapters.rerank.client import RerankClient
 from app.adapters.vectorstore.qdrant_store import QdrantVectorStore
 from app.config import Settings
 from app.db.models import ChunkORM, PaperORM
-from app.domain.chunk import Chunk, RetrievalResult, RetrievedChunk
+from app.domain.chunk import Chunk, RerankSource, RetrievalResult, RetrievedChunk
 from app.domain.document import Span
 from app.indexing.indexer import get_vector_store
 from app.indexing.sparse import encode_sparse_bm25
@@ -36,21 +37,24 @@ _TABLE_NUMERIC_RE = re.compile(
 _EMBED_CACHE_MAX = 256
 _RERANK_CACHE_MAX = 128
 _QUERY_EMBED_CACHE: OrderedDict[tuple[str, str], list[float]] = OrderedDict()
-_RERANK_CACHE: OrderedDict[str, list[float]] = OrderedDict()
+_RERANK_CACHE: OrderedDict[str, tuple[list[float], RerankSource]] = OrderedDict()
+_CACHE_LOCK = threading.Lock()
 
 
 def _cache_get(cache: OrderedDict[Any, Any], key: Any) -> Any:
-    val = cache.get(key)
-    if val is not None:
-        cache.move_to_end(key)
-    return val
+    with _CACHE_LOCK:
+        val = cache.get(key)
+        if val is not None:
+            cache.move_to_end(key)
+        return val
 
 
 def _cache_put(cache: OrderedDict[Any, Any], key: Any, val: Any, max_size: int) -> None:
-    cache[key] = val
-    cache.move_to_end(key)
-    while len(cache) > max_size:
-        cache.popitem(last=False)
+    with _CACHE_LOCK:
+        cache[key] = val
+        cache.move_to_end(key)
+        while len(cache) > max_size:
+            cache.popitem(last=False)
 
 
 def make_paper_short_name(paper: PaperORM) -> str:
@@ -119,8 +123,10 @@ class RetrievalPipeline:
         history: list[dict[str, str]] | None,
         target_langs: set[str],
         skip_rewrite: bool,
+        llm_client: LLMClient | None = None,
     ) -> tuple[str, list[str]]:
         """Merge optional coreference rewrite + cross-lingual expansion into at most 1 LLM call."""
+        active_llm = llm_client or self.llm
         standalone = query.strip()
         needs_rewrite = bool(not skip_rewrite and history)
         q_lang = detect_text_lang(standalone)
@@ -129,14 +135,14 @@ class RetrievalPipeline:
         needs_xling = needs_en or needs_zh
 
         queries = [standalone]
-        if self.llm.is_configured and (needs_rewrite or needs_xling):
+        if active_llm.is_configured and (needs_rewrite or needs_xling):
             target = "English" if needs_en else "Chinese"
             try:
                 if needs_rewrite and needs_xling:
                     hist_text = "\n".join(
                         f"{m['role']}: {m['content'][:160]}" for m in (history or [])[-4:]
                     )
-                    out, _ = self.llm.chat_completion(
+                    out, _ = active_llm.chat_completion(
                         [
                             {
                                 "role": "system",
@@ -170,7 +176,7 @@ class RetrievalPipeline:
                     hist_text = "\n".join(
                         f"{m['role']}: {m['content'][:160]}" for m in (history or [])[-4:]
                     )
-                    rewritten, _ = self.llm.chat_completion(
+                    rewritten, _ = active_llm.chat_completion(
                         [
                             {
                                 "role": "system",
@@ -189,7 +195,7 @@ class RetrievalPipeline:
                         queries = [standalone]
                     return standalone, queries
                 if needs_xling:
-                    translated, _ = self.llm.chat_completion(
+                    translated, _ = active_llm.chat_completion(
                         [
                             {
                                 "role": "system",
@@ -253,6 +259,7 @@ class RetrievalPipeline:
         top_k_multi: int = 12,
         context_budget_tokens: int = 6000,
         skip_rewrite: bool = False,
+        llm_client: LLMClient | None = None,
     ) -> RetrievalResult:
         t0 = time.perf_counter()
         timings: dict[str, int] = {}
@@ -270,7 +277,11 @@ class RetrievalPipeline:
         # 1) Merged query rewrite + cross-lingual expansion (<= 1 LLM call)
         target_langs = {p.lang or "en" for p in papers}
         standalone_query, queries = self._prepare_queries(
-            query, history=history, target_langs=target_langs, skip_rewrite=skip_rewrite
+            query,
+            history=history,
+            target_langs=target_langs,
+            skip_rewrite=skip_rewrite,
+            llm_client=llm_client,
         )
         route = classify_route(standalone_query)
         timings["query_ms"] = int((time.perf_counter() - t0) * 1000)
@@ -335,17 +346,50 @@ class RetrievalPipeline:
         chunk_map = {r.id: _orm_to_chunk(r) for r in rows}
         ordered_chunks = [chunk_map[cid] for cid in top_candidate_ids if cid in chunk_map]
 
-        # 4) Rerank with lightweight in-process cache
+        # 4) Rerank with lightweight in-process cache (score each language query cleanly & take max)
         t2 = time.perf_counter()
-        rerank_query = " ".join(queries)
-        rr_cache_key = hashlib.blake2b(
-            f"{self.settings.rerank_provider}:{self.settings.rerank_model}:{rerank_query}:{'|'.join(c.id for c in ordered_chunks)}".encode(),
-            digest_size=16,
-        ).hexdigest()
-        rr_scores = _cache_get(_RERANK_CACHE, rr_cache_key)
-        if rr_scores is None:
-            rr_scores = self.rerank.rerank(rerank_query, [c.embed_text for c in ordered_chunks])
-            _cache_put(_RERANK_CACHE, rr_cache_key, rr_scores, _RERANK_CACHE_MAX)
+        doc_texts = [c.embed_text for c in ordered_chunks]
+        chunk_sig = "|".join(c.id for c in ordered_chunks)
+
+        def _rerank_one(rq: str) -> tuple[list[float], RerankSource]:
+            rr_cache_key = hashlib.blake2b(
+                f"v2:{self.settings.rerank_provider}:{self.settings.rerank_model}:{rq}:{chunk_sig}".encode(),
+                digest_size=16,
+            ).hexdigest()
+            cached: tuple[list[float], RerankSource] | None = _cache_get(
+                _RERANK_CACHE, rr_cache_key
+            )
+            if cached is not None:
+                return cached
+            if hasattr(self.rerank, "rerank_with_source"):
+                res_pair = self.rerank.rerank_with_source(rq, doc_texts)
+            else:
+                src: RerankSource = "none" if self.settings.rerank_provider == "none" else "api"
+                res_pair = (self.rerank.rerank(rq, doc_texts), src)
+            is_transient_fallback = (
+                res_pair[1] == "lexical_fallback"
+                and self.settings.rerank_provider == "api"
+                and bool(self.settings.rerank_api_key.strip())
+            )
+            if not is_transient_fallback:
+                _cache_put(_RERANK_CACHE, rr_cache_key, res_pair, _RERANK_CACHE_MAX)
+            return res_pair
+
+        if len(queries) > 1:
+            with ThreadPoolExecutor(max_workers=min(4, len(queries))) as pool:
+                rr_results = list(pool.map(_rerank_one, queries))
+        else:
+            rr_results = [_rerank_one(queries[0])]
+
+        rr_scores = [
+            max(scores[i] for scores, _ in rr_results) for i in range(len(ordered_chunks))
+        ]
+        sources = {src for _, src in rr_results}
+        rerank_source: RerankSource = (
+            "api"
+            if "api" in sources
+            else ("lexical_fallback" if "lexical_fallback" in sources else "none")
+        )
         scored: list[tuple[Chunk, float]] = list(zip(ordered_chunks, rr_scores, strict=True))
         scored.sort(key=lambda x: (x[1], rrf_scores.get(x[0].id, 0.0)), reverse=True)
         timings["rerank_ms"] = int((time.perf_counter() - t2) * 1000)
@@ -435,6 +479,7 @@ class RetrievalPipeline:
             queries=queries,
             evidences=evidences,
             max_score=round(max_score, 4),
+            rerank_source=rerank_source,
             route=route,
             timings_ms=timings,
         )

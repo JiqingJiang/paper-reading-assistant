@@ -219,7 +219,7 @@ def run_evaluation(
             ragas_samples: list[dict[str, Any]] = []
             category_buckets: dict[str, dict[str, list[float]]] = {}
 
-            sys_prompt, _ = load_prompt("answer_system", "v1")
+            sys_prompt, _ = load_prompt("answer_system", "v2")
 
             for it in items:
                 t0 = time.perf_counter()
@@ -255,6 +255,7 @@ def run_evaluation(
                 if agent_res.mode == "agentic":
                     evs = agent_res.evidences
                     max_sc = agent_res.max_score
+                    rerank_src = agent_res.rerank_source
                     used_tools = [s.tool_name for s in agent_res.steps]
                     extra_obs = agent_res.extra_observations
                     step_cnt = len(agent_res.steps)
@@ -270,6 +271,7 @@ def run_evaluation(
                     )
                     evs = r_res.evidences
                     max_sc = r_res.max_score
+                    rerank_src = r_res.rerank_source
                     used_tools = []
                     extra_obs = []
                     step_cnt = 0
@@ -278,8 +280,14 @@ def run_evaluation(
                 agent_steps_list.append(step_cnt)
                 agent_tokens_list.append(tok_used)
 
+                if use_llm and llm_client.is_configured:
+                    online_floor = min(0.05, eval_settings.refusal_threshold)
+                    low_score_refused = rerank_src == "api" and max_sc < online_floor
+                else:
+                    low_score_refused = max_sc < eval_settings.refusal_threshold
+
                 refused = eval_settings.rerank_provider != "none" and (
-                    not evs or max_sc < eval_settings.refusal_threshold
+                    not evs or low_score_refused
                 )
 
                 pred_text = ""
@@ -299,12 +307,19 @@ def run_evaluation(
                             f"[{e.evidence_id}] ({e.paper_short}, p.{e.chunk.page_start + 1})\n{e.chunk.text}"
                             for e in evs[:8]
                         ]
-                        extra_txt = ("\n\n" + "\n".join(extra_obs)) if extra_obs else ""
+                        extra_txt = (
+                            "\n\n<TOOL_AUXILIARY_DATA>\n"
+                            + "\n".join(extra_obs)
+                            + "\n</TOOL_AUXILIARY_DATA>"
+                            if extra_obs
+                            else ""
+                        )
                         user_p = (
                             "<EVIDENCE>\n"
                             + "\n\n".join(ev_lines)
+                            + "\n</EVIDENCE>"
                             + extra_txt
-                            + f"\n</EVIDENCE>\n\n用户问题：{standalone_q}"
+                            + f"\n\n用户问题：{standalone_q}"
                         )
                         try:
                             raw_ans, _ = llm_client.chat_completion(

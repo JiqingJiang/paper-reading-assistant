@@ -6,6 +6,7 @@ import httpx
 
 from app.adapters.embedding.client import _CROSS_LINGUAL_SYNONYMS
 from app.config import Settings
+from app.domain.chunk import RerankSource
 from app.indexing.sparse import tokenize_multilingual
 
 
@@ -14,10 +15,16 @@ class RerankClient:
         self.settings = settings
 
     def rerank(self, query: str, documents: list[str]) -> list[float]:
+        scores, _ = self.rerank_with_source(query, documents)
+        return scores
+
+    def rerank_with_source(
+        self, query: str, documents: list[str]
+    ) -> tuple[list[float], RerankSource]:
         if not documents:
-            return []
+            return [], "none"
         if self.settings.rerank_provider == "none":
-            return [1.0 - idx * 0.01 for idx in range(len(documents))]
+            return [1.0 - idx * 0.01 for idx in range(len(documents))], "none"
 
         if self.settings.rerank_provider == "api" and self.settings.rerank_api_key:
             try:
@@ -39,7 +46,7 @@ class RerankClient:
                         idx = int(r["index"])
                         if 0 <= idx < len(scores):
                             scores[idx] = float(r.get("relevance_score", 0.0))
-                    return scores
+                    return scores, "api"
             except Exception:
                 pass
 
@@ -63,4 +70,4 @@ class RerankClient:
             # Normalized relevance score in [0, 1]
             score = min(0.98, overlap / max(2.0, min(len(expanded_q), 6.0)))
             scores.append(round(score, 4))
-        return scores
+        return scores, "lexical_fallback"

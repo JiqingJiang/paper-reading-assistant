@@ -462,6 +462,15 @@ export function QaPanel({
                   stageText: "正在深度思考…",
                 };
               }
+              if (event === "evidence") {
+                const prelim = Array.isArray(data.citations)
+                  ? (data.citations as CitationItem[])
+                  : [];
+                return {
+                  ...m,
+                  citations: prelim.length > 0 ? prelim : m.citations,
+                };
+              }
               if (event === "token") {
                 return { ...m, content: m.content + String(data.text ?? ""), stageText: undefined };
               }

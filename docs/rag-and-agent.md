@@ -49,7 +49,7 @@ Agent 编排位于 `backend/app/agent/graph.py`，采用 **自适应路由（Ada
 - **上下文与会话记忆（`backend/app/answering/context_manager.py`）**：按 token 预算动态裁剪对话历史并维护 `chat_sessions.memory_summary`，支持用户在前端弹窗查看或编辑会话记忆。
 - **精读方法论（`backend/app/services/methodology_service.py`）**：内置结构化论文精读模板并支持自定义，提问框通过 `@` 快捷选择后自动注入系统指令，指导模型按固定框架输出分析。
 - **引文解析、图文预览与核验**：
-  - 生成阶段要求每个事实陈述标注 `[n]`，后处理自动剔除越界幻觉引用并识别无出处事实句；
+  - 生成阶段（`answer_system.v2`）采用要点/段落级收敛标注（同源证据在要点末尾合并标注，单处 1～2 个编号，工具辅助数据隔离在 `<TOOL_AUXILIARY_DATA>`）；后处理自动剔除越界幻觉引用与伪工具标签；
   - 命中图表块时自动附带切片图 URL，前端通过 `CitationMediaStrip` 直接展示缩略图与放大预览；
-  - 批量核验器标注 `supported / partial / unsupported`，严格模式下自动移除不支持陈述；
-  - 点击角标后，定位器在被引 chunk 的 `spans` 内匹配短引语（`exact / fuzzy / block`），驱动 PDF 视图平滑滚动并触发 350ms 荧光笔高亮动效。
+  - 批量核验器支持同块（bullet/段落）引用继承核验（前置事实句继承块尾引用并照常核验），标注 `supported / partial / unsupported`，严格模式下自动移除不支持陈述；
+  - 点击角标后，定位器在被引 chunk 的 `spans` 内匹配短引语（`exact / fuzzy / block`），驱动 PDF 视图平滑滚动并触发 350ms 荧光笔高亮动效；前端对相邻角标合并为紧凑上标，`supported` 常规引用轻量化展示、异常引用醒目警示。

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from app.domain.document import Span
 
 ChunkKind = Literal["text", "abstract", "table", "figure", "equation_context"]
+RerankSource = Literal["api", "none", "lexical_fallback"]
 
 
 class Chunk(BaseModel):
@@ -43,5 +44,6 @@ class RetrievalResult(BaseModel):
     queries: list[str] = Field(default_factory=list)
     evidences: list[RetrievedChunk] = Field(default_factory=list)
     max_score: float = 0.0
+    rerank_source: RerankSource = "none"
     route: Literal["metadata", "table_numeric", "general"] = "general"
     timings_ms: dict[str, int] = Field(default_factory=dict)

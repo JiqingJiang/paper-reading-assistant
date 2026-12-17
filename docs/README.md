@@ -10,6 +10,7 @@ PaperLens 是一款面向学术论文精读、可溯源问答与检索评测的�
 | [解析、检索与 Agent 引擎](rag-and-agent.md) | 复杂 PDF 解析与参考文献分块入库、混合检索（Dense + BM25 + RRF + Rerank）与性能优化、LangGraph 多步路由与 6 个只读学术工具、上下文记忆与方法论注入、引用核验与荧光笔高亮 |
 | [评测体系与全链路可观测监控](evaluation-and-observability.md) | `arxiv_bench30` 开源 3 篇论文 30 题六分类基准、官方 `ragas` 四项端到端指标、定向优化前后实测对比、全链路瀑布耗时 Trace 与一键坏例回流 |
 | [本地开发、测试与部署指南](development-and-deployment.md) | 环境预检、`.env` 与多供应商配置、一键启动脚本、前后端自动化测试命令、Docker Compose 生产部署与常见问题排查 |
+| [工程决策与问题复盘](decisions/README.md) | 真实使用中暴露的典型问题现象、深度根因分析、架构决策与修复范围沉淀 |
 
 ## 核心能力速览
 

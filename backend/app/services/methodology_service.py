@@ -55,7 +55,7 @@ BUILTIN_METHODOLOGIES: list[MethodologyPublic] = [
                 question="落地或复现需要哪些数据集、算力、工具链或开源代码？论文是否给出了代码/数据链接？",
             ),
         ],
-        system_hint="请用中文逐条按 Markdown 三级标题（###）输出；每个事实陈述后必须紧跟原文引用角标 [n]；如果论文原文确实未提及某项，请明确写「论文未提及」，严禁脑补。",
+        system_hint="请用中文逐条按 Markdown 三级标题（###）输出；如果论文原文确实未提及某项，请明确写「论文未提及」，严禁脑补。",
         is_builtin=True,
     ),
     MethodologyPublic(
@@ -87,7 +87,7 @@ BUILTIN_METHODOLOGIES: list[MethodologyPublic] = [
                 question="针对上述遗漏和缺陷，如果在此基础上做下一篇工作，最值得攻克哪 1~2 个具体问题？",
             ),
         ],
-        system_hint="重要：请严格区分两类内容——引用论文已有做法/数据时必须紧跟 [n] 角标；指出论文「未报告的遗漏项或潜在缺陷」时，请用「【遗漏/缺陷分析】」明确标注，做到有理有据而不编造原文不存在的实验数据。",
+        system_hint="重要：请严格区分两类内容——引用论文已有做法/数据时按要点标注 [n]；指出论文「未报告的遗漏项或潜在缺陷」时，请用「【遗漏/缺陷分析】」明确标注，做到有理有据而不编造原文不存在的实验数据。",
         is_builtin=True,
     ),
     MethodologyPublic(
@@ -107,7 +107,7 @@ BUILTIN_METHODOLOGIES: list[MethodologyPublic] = [
                 question="站在严厉导师视角提出 5 个组会上最容易把学生问住的尖锐问题（涵盖动机合理性、对比公平性、边界条件、复现难度、与本课题关系），并为每题给出简洁、有原文依据 [n] 的参考回答。",
             ),
         ],
-        system_hint="PPT 大纲要简洁直观、适合直接贴进幻灯片和笔记；每条关键实验数据与方法结论均需标注原文角标 [n]。",
+        system_hint="PPT 大纲要简洁直观、适合直接贴进幻灯片和笔记；关键实验数据与方法结论按要点附原文角标 [n]。",
         is_builtin=True,
     ),
     MethodologyPublic(
@@ -139,7 +139,7 @@ BUILTIN_METHODOLOGIES: list[MethodologyPublic] = [
                 question="结合论文给出一个最适合的场景，再给出一个不适合或会失效的场景。",
             ),
         ],
-        system_hint="语言务必直白清晰、贴近直觉，但关键事实和数据必须忠实于论文原文并附带 [n] 角标；结合通用类比解释时可简要标注。",
+        system_hint="语言务必直白清晰、贴近直觉，关键事实和数据忠实于论文原文并按要点附 [n]；结合通用类比解释时可简要标注。",
         is_builtin=True,
     ),
     MethodologyPublic(
@@ -167,7 +167,7 @@ BUILTIN_METHODOLOGIES: list[MethodologyPublic] = [
                 question="输出 2~3 个结构化候选 Idea，每个包含：Idea 标题、针对的 Gap、核心思路、最小验证实验设计、主要风险点。",
             ),
         ],
-        system_hint="严格基于所选论文的真实证据推演 Gap，每个引用的论文短板与指标必须标注 [n]；候选 Idea 需清晰区分「来自原文的 Gap 证据」与「提出的改进假设」。",
+        system_hint="严格基于所选论文的真实证据推演 Gap，引用的论文短板与指标按要点标注 [n]；候选 Idea 需清晰区分「来自原文的 Gap 证据」与「提出的改进假设」。",
         is_builtin=True,
     ),
     MethodologyPublic(
@@ -195,7 +195,7 @@ BUILTIN_METHODOLOGIES: list[MethodologyPublic] = [
                 question="整个方向目前最痛的瓶颈是什么？未来最可能产生突破的变化方向在哪里？",
             ),
         ],
-        system_hint="如涉及多篇论文对比，可使用简洁 Markdown 表格辅助呈现；每条具体结论与数据必须标注 [n] 角标。",
+        system_hint="如涉及多篇论文对比，可使用简洁 Markdown 表格辅助呈现；关键结论与数据按要点或表格行标注 [n]。",
         is_builtin=True,
     ),
     MethodologyPublic(
@@ -219,7 +219,7 @@ BUILTIN_METHODOLOGIES: list[MethodologyPublic] = [
                 question="在结尾段总结现有各派工作的共性局限，自然过渡到下一步研究需要解决的核心 Gap。",
             ),
         ],
-        system_hint="使用规范的中文学术写作风格，行文连贯，每个关于某篇论文的方法或结果陈述必须附带对应引用角标 [n]。",
+        system_hint="使用规范的中文学术写作风格，行文连贯，按段落或要点标注对应论文引用角标 [n]。",
         is_builtin=True,
     ),
 ]
@@ -571,7 +571,7 @@ def build_methodology_instruction(methodology: MethodologyPublic) -> str:
         title = step.title if step.title.startswith(f"{idx}.") else f"{idx}. {step.title}"
         lines.append(f"- {title}：{step.question}")
     lines.append(
-        "证据规范：每个来自论文的事实、数值或局限陈述后必须紧跟对应证据角标 [n]；"
+        "证据规范：遵循系统引用原则，只在最关键的实验数据、图表位置或核心论断处少量标注 [n]，不要每段或每条要点都挂编号；"
         "若某一项在提供的原文证据中未提及，请直接写出「论文未提及」，不要编造。"
     )
     if methodology.system_hint:

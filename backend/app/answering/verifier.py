@@ -48,6 +48,18 @@ def _best_matching_quote(sentence: str, evidence_text: str) -> str:
     return best[:140].strip()
 
 
+def _build_block_citations(sentences: list[AnswerSentence]) -> dict[int, list[int]]:
+    """Collect deduplicated citation IDs per Markdown block (`block_idx`)."""
+    block_cits: dict[int, list[int]] = {}
+    for s in sentences:
+        if s.citation_ids:
+            existing = block_cits.setdefault(s.block_idx, [])
+            for cid in s.citation_ids:
+                if cid not in existing:
+                    existing.append(cid)
+    return block_cits
+
+
 def aggregate_citation_verdicts(
     sentences: list[AnswerSentence],
     verdicts: list[SentenceVerdict],
@@ -55,14 +67,16 @@ def aggregate_citation_verdicts(
     """Aggregate sentence-level verdicts onto each 1-based citation ID `[n]`.
 
     Uses conservative severity precedence (`unsupported > partial > supported > unverified`)
-    so any unsupported usage of a citation surfaces clearly on that badge.
+    and respects block-level citation inheritance so any unsupported usage of a citation
+    surfaces clearly on that badge.
     """
     verdict_by_idx = {v.sentence_idx: v for v in verdicts}
+    block_cits = _build_block_citations(sentences)
     agg: dict[int, dict[str, Any]] = {}
 
     for sent in sentences:
         v = verdict_by_idx.get(sent.idx)
-        if v is None:
+        if v is None or v.label in ("not_required", "uncited"):
             continue
         quotes_map: dict[int, str] = {}
         for q_item in v.quotes:
@@ -74,7 +88,8 @@ def aggregate_citation_verdicts(
             if eid and qt and eid not in quotes_map:
                 quotes_map[eid] = qt
 
-        for cid in sent.citation_ids:
+        effective_cits = sent.citation_ids or block_cits.get(sent.block_idx, [])
+        for cid in effective_cits:
             cur = agg.get(cid)
             v_sev = _VERDICT_SEVERITY.get(v.label, 1)
             quote = quotes_map.get(cid, "")
@@ -114,7 +129,14 @@ class CitationVerifier:
         verdicts: list[SentenceVerdict] = []
         cited_batch: list[AnswerSentence] = []
 
+        # Build block-level citation map so bullet/paragraph-level citations cover
+        # preceding factual sentences in the same block while still verifying them.
+        block_cits = _build_block_citations(sentences)
+
+        effective_cits_map: dict[int, list[int]] = {}
         for s in sentences:
+            eff_cits = s.citation_ids or block_cits.get(s.block_idx, [])
+            effective_cits_map[s.idx] = eff_cits
             if not s.is_factual:
                 verdicts.append(
                     SentenceVerdict(
@@ -125,7 +147,7 @@ class CitationVerifier:
                         verification_method="rule",
                     )
                 )
-            elif not s.citation_ids:
+            elif not eff_cits:
                 verdicts.append(
                     SentenceVerdict(
                         sentence_idx=s.idx,
@@ -143,21 +165,35 @@ class CitationVerifier:
             verdicts.sort(key=lambda v: v.sentence_idx)
             return verdicts
 
-        # Use Judge LLM if configured
-        judge_key = self.settings.llm_judge_api_key or self.settings.llm_api_key
-        judge_url = self.settings.llm_judge_base_url or self.settings.llm_base_url
-        judge_model = self.settings.llm_judge_model or self.settings.llm_model
+        # Use dedicated Judge LLM if configured, otherwise reuse active runtime LLM client
+        has_dedicated_judge = bool(self.settings.llm_judge_api_key.strip())
+        use_llm_judge = has_dedicated_judge or self.llm.is_configured
+        judge_client = LLMClient(self.settings) if has_dedicated_judge else self.llm
+        judge_key = self.settings.llm_judge_api_key.strip() or None
+        judge_url = (
+            (self.settings.llm_judge_base_url or self.settings.llm_base_url)
+            if has_dedicated_judge
+            else None
+        )
+        judge_model = (
+            (self.settings.llm_judge_model or self.settings.llm_model)
+            if has_dedicated_judge
+            else None
+        )
 
         llm_verdicts: dict[int, SentenceVerdict] = {}
-        if judge_key:
-            sys_prompt, _ = load_prompt("verify_citations", "v1")
-            for start in range(0, len(cited_batch), 10):
+        if use_llm_judge:
+            try:
+                sys_prompt, _ = load_prompt("verify_citations", "v1")
+            except FileNotFoundError:
+                sys_prompt = ""
+            for start in range(0, len(cited_batch), 10) if sys_prompt else []:
                 chunk_batch = cited_batch[start : start + 10]
                 payload_lines = []
                 for s in chunk_batch:
                     ev_texts = [
                         f"[{eid}] {ev_map[eid].chunk.text[:600]}"
-                        for eid in s.citation_ids
+                        for eid in effective_cits_map[s.idx]
                         if eid in ev_map
                     ]
                     payload_lines.append(
@@ -166,7 +202,7 @@ class CitationVerifier:
                 user_prompt = "\n\n---\n\n".join(payload_lines)
                 for _attempt in range(2):
                     try:
-                        raw, _ = self.llm.chat_completion(
+                        raw, _ = judge_client.chat_completion(
                             [
                                 {"role": "system", "content": sys_prompt},
                                 {"role": "user", "content": user_prompt},
@@ -207,13 +243,14 @@ class CitationVerifier:
                 verdicts.append(llm_verdicts[s.idx])
                 continue
             # Offline lexical entailment fallback with calibrated confidence
+            eff_cits = effective_cits_map[s.idx]
             s_toks = set(tokenize_multilingual(s.text))
             combined_ev_text = " ".join(
-                ev_map[eid].chunk.text for eid in s.citation_ids if eid in ev_map
+                ev_map[eid].chunk.text for eid in eff_cits if eid in ev_map
             )
             e_toks = set(tokenize_multilingual(combined_ev_text))
             overlap_ratio = len(s_toks & e_toks) / max(1, len(s_toks))
-            first_eid = s.citation_ids[0]
+            first_eid = eff_cits[0]
             quote = (
                 _best_matching_quote(s.text, ev_map[first_eid].chunk.text)
                 if first_eid in ev_map

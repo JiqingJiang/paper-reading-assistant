@@ -45,6 +45,7 @@ class AnswerSentence(BaseModel):
     text: str
     citation_ids: list[int] = Field(default_factory=list)
     is_factual: bool = True
+    block_idx: int = 0
 
 
 class SentenceVerdict(BaseModel):

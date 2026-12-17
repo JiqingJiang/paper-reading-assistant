@@ -13,10 +13,11 @@ from typing import Any, Literal, TypedDict
 from langgraph.graph import END, START, StateGraph
 from sqlalchemy.orm import Session
 
+from app.adapters.llm.client import LLMClient
 from app.agent.tools import AcademicToolKit
 from app.config import Settings
 from app.domain.agent import AgentBudgetSnapshot, AgentPlan, AgentRunResult, AgentStep
-from app.domain.chunk import RetrievedChunk
+from app.domain.chunk import RerankSource, RetrievedChunk
 from app.retrieval.pipeline import RetrievalPipeline
 
 _AGENTIC_TRIGGER_RE = re.compile(
@@ -42,6 +43,7 @@ class _GraphState(TypedDict):
     timeout_s: int
     termination_reason: Literal["sufficient", "max_steps", "token_budget", "timeout", "error"]
     max_score: float
+    rerank_source: RerankSource
 
 
 def decide_research_mode(
@@ -113,6 +115,7 @@ class AgentRunner:
         paper_ids: list[str],
         requested_mode: Literal["auto", "fast", "agentic"] = "auto",
         on_step: Callable[[AgentStep], None] | None = None,
+        llm_client: LLMClient | None = None,
     ) -> AgentRunResult:
         plan = decide_research_mode(question, len(paper_ids), requested_mode)
         if plan.mode == "fast_rag":
@@ -124,6 +127,7 @@ class AgentRunner:
             user_id=user_id,
             allowed_paper_ids=paper_ids,
             retrieval=self.retrieval,
+            llm_client=llm_client,
         )
 
         def act_node(state: _GraphState) -> dict[str, Any]:
@@ -133,6 +137,7 @@ class AgentRunner:
             seen = set(state["seen_chunk_ids"])
             obs_list = list(state["extra_observations"])
             max_score = state["max_score"]
+            rerank_source: RerankSource = state["rerank_source"]
 
             new_ids: list[str] = []
             status: Literal["ok", "empty", "error"] = "ok"
@@ -144,6 +149,10 @@ class AgentRunner:
                     tool_name = "search_papers"
                     tool_args: dict[str, Any] = {"query": sub_q}
                     evs, obs_summary = toolkit.search_papers(sub_q)
+                    if toolkit.last_rerank_source == "api" or (
+                        rerank_source == "none" and toolkit.last_rerank_source != "none"
+                    ):
+                        rerank_source = toolkit.last_rerank_source
                     for e in evs:
                         max_score = max(max_score, e.rerank_score)
                         if e.chunk.id not in seen:
@@ -164,13 +173,17 @@ class AgentRunner:
                         first_tid = tbl_list[0]["table_id"]
                         full_tbl = toolkit.table_query("get", table_block_id=first_tid)
                         obs_summary = f"读取到 {len(tbl_list)} 张表格，已获取 {first_tid} 完整网格"
-                        obs_list.append(f"[表格工具结果] {full_tbl}")
+                        obs_list.append(
+                            f"辅助表格核对数据（table_id={first_tid}，仅用于核对精确数值，引用时请标对应论文证据数字编号 [n]，禁止输出非数字方括号标签）：{full_tbl}"
+                        )
                         # Also run python_calc if explicit numbers exist
                         m_calc = _CALC_EXPR_RE.search(state["question"])
                         if m_calc:
                             a, b = m_calc.group(1), m_calc.group(2)
                             c_res = toolkit.python_calc(f"round({a} - {b}, 4)")
-                            obs_list.append(f"[安全计算结果] {c_res}")
+                            obs_list.append(
+                                f"辅助算术计算结果（仅作数值校验，不可作为引用编号）：{c_res}"
+                            )
                     else:
                         obs_summary = "未检测到结构化表格"
                         status = "empty"
@@ -184,7 +197,9 @@ class AgentRunner:
                         tool_args = {"expression": f"abs({a} - {b})"}
                         c_res = toolkit.python_calc(tool_args["expression"])
                         obs_summary = f"计算结果：{c_res['result']}"
-                        obs_list.append(f"[安全计算结果] {c_res}")
+                        obs_list.append(
+                            f"辅助算术计算结果（仅作数值校验，不可作为引用编号）：{c_res}"
+                        )
                     else:
                         thought = "无更多补充工具需要调用"
                         tool_name = "search_papers"
@@ -226,6 +241,7 @@ class AgentRunner:
                 "consecutive_empty": consec_empty,
                 "token_budget_remaining": max(0, state["token_budget_remaining"] - 1200),
                 "max_score": max_score,
+                "rerank_source": rerank_source,
             }
 
         def reflect_edge(state: _GraphState) -> Literal["act", "end"]:
@@ -272,6 +288,7 @@ class AgentRunner:
             "timeout_s": self.settings.agent_timeout_s,
             "termination_reason": "sufficient",
             "max_score": 0.0,
+            "rerank_source": "none",
         }
 
         final_state = graph.invoke(init_state)
@@ -313,6 +330,7 @@ class AgentRunner:
             extra_observations=final_state["extra_observations"],
             termination_reason=term,
             max_score=final_state["max_score"],
+            rerank_source=final_state["rerank_source"],
             tokens_used=tokens_used,
             elapsed_ms=elapsed_ms,
             budget_snapshot=budget_snapshot,

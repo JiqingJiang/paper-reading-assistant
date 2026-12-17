@@ -67,24 +67,31 @@ export function getCitationBadgeMeta(cit?: CitationItem): CitationBadgeMeta {
 }
 
 /**
- * Convert inline citation markers like [1], [1][8], [1, 2] and reasoning tags like
- * 〔批判推演〕 into markdown links (skipping fenced/inline code and regular links).
+ * Convert inline citation markers like [1], [1][8], [1, 2] into grouped markdown links,
+ * strip legacy non-numeric tool pseudo-tags, and convert reasoning tags like 〔批判推演〕
+ * (skipping fenced/inline code and regular links).
  */
 function injectCitationLinks(markdown: string): string {
   const segments = markdown.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
   return segments
     .map((seg, idx) => {
       if (idx % 2 === 1) return seg; // inside code
-      let next = seg.replace(
-        /\[(\d+(?:\s*[,，、]\s*\d+)*)\](?!\()/g,
-        (_full, inner: string) => {
-          const nums = inner
-            .split(/[,，、]/)
-            .map((s) => s.trim())
-            .filter((s) => /^\d+$/.test(s));
-          return nums.map((n) => `[${n}](#cite-${n})`).join("");
+      let next = seg.replace(/\s*\[(?:表格工具结果|安全计算结果|工具结果|计算结果)\]/g, "");
+      next = next.replace(
+        /(?<!\])\[\d+(?:\s*[,，、]\s*\d+)*\](?!\s*[:(])(?:[ \t]*\[\d+(?:\s*[,，、]\s*\d+)*\](?!\s*[:(]))*/g,
+        (full: string) => {
+        const seen = new Set<string>();
+        const nums: string[] = [];
+        for (const m of full.matchAll(/\d+/g)) {
+          const n = m[0];
+          if (!seen.has(n)) {
+            seen.add(n);
+            nums.push(n);
+          }
         }
-      );
+        if (nums.length === 0) return full;
+        return `[${nums.join(",")}](#cite-group-${nums.join(",")})`;
+      });
       next = next.replace(
         /〔(批判推演|延伸假设|研究启发|通用知识)〕/g,
         (_full, tag: string) => `[${tag}](#reasoning-${encodeURIComponent(tag)})`
@@ -95,7 +102,11 @@ function injectCitationLinks(markdown: string): string {
 }
 
 function allowPaperAssetUrl(url: string): string {
-  if (url.startsWith("paper-asset://") || url.startsWith("#cite-") || url.startsWith("#reasoning-")) {
+  if (
+    url.startsWith("paper-asset://") ||
+    url.startsWith("#cite-") ||
+    url.startsWith("#reasoning-")
+  ) {
     return url;
   }
   return defaultUrlTransform(url);
@@ -218,34 +229,46 @@ export function MarkdownWithCitations({
                 </span>
               );
             }
-            if (href && href.startsWith("#cite-")) {
-              const num = Number(href.slice(6));
-              const cit = citMap.get(num);
-              const badge = cit?.verdict_label || cit?.locate_status
-                ? getCitationBadgeMeta(cit)
-                : { label: "引用", symbol: "", chipClass: fallbackChipClass, pillClass: "" };
-              const confText =
-                cit && typeof cit.confidence === "number" && cit.confidence > 0
-                  ? ` · 置信度 ${Math.round(cit.confidence * 100)}%`
-                  : "";
-              const quotePreview = cit?.aligned_quote || cit?.snippet || "";
-              const titleText = cit
-                ? `[${num}] ${badge.label}${confText} · ${cit.paper_short} · 第 ${(cit.page_start ?? 0) + 1} 页\n${quotePreview}`
-                : `引用 ${num}`;
+            if (href && (href.startsWith("#cite-group-") || href.startsWith("#cite-"))) {
+              const rawNums = href.startsWith("#cite-group-")
+                ? href.slice("#cite-group-".length).split(",")
+                : [href.slice("#cite-".length)];
+              const nums = rawNums.map((n) => Number(n)).filter((n) => Number.isFinite(n) && n > 0);
               return (
-                <button
-                  type="button"
-                  disabled={!cit}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (cit) onLocateCitation(cit);
-                  }}
-                  title={titleText}
-                  className={`inline-flex items-center justify-center gap-0.5 align-super text-[11px] leading-none px-1.5 py-0.5 mx-0.5 rounded-[4px] border font-sans font-medium cursor-pointer hover:opacity-80 disabled:opacity-50 disabled:cursor-default ${badge.chipClass}`}
-                >
-                  <span>{num}</span>
-                  {badge.symbol && <span className="text-[9px] opacity-85">{badge.symbol}</span>}
-                </button>
+                <span className="inline-flex items-baseline align-super text-[11px] leading-none mx-0.5 font-sans">
+                  {nums.map((num, idx) => {
+                    const cit = citMap.get(num);
+                    const badge =
+                      cit?.verdict_label || cit?.locate_status
+                        ? getCitationBadgeMeta(cit)
+                        : { label: "引用", symbol: "", chipClass: fallbackChipClass, pillClass: "" };
+                    const confText =
+                      cit && typeof cit.confidence === "number" && cit.confidence > 0
+                        ? ` · 置信度 ${Math.round(cit.confidence * 100)}%`
+                        : "";
+                    const quotePreview = cit?.aligned_quote || cit?.snippet || "";
+                    const titleText = cit
+                      ? `[${num}] ${badge.label}${confText} · ${cit.paper_short} · 第 ${(cit.page_start ?? 0) + 1} 页\n${quotePreview}`
+                      : `引用 ${num}`;
+                    return (
+                      <span key={num} className="inline-flex items-baseline">
+                        {idx > 0 && <span className="text-ink-3/60 select-none">,</span>}
+                        <button
+                          type="button"
+                          disabled={!cit}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            if (cit) onLocateCitation(cit);
+                          }}
+                          title={titleText}
+                          className="inline-flex items-center justify-center px-1 py-0.5 rounded-[3px] text-ink-3 hover:text-accent hover:bg-accent-soft font-medium cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-default"
+                        >
+                          <span>{num}</span>
+                        </button>
+                      </span>
+                    );
+                  })}
+                </span>
               );
             }
             return (

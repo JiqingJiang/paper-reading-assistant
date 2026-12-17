@@ -75,6 +75,7 @@ class ChatService:
         self.settings = settings
         self.storage = LocalFileStorage(settings.data_dir)
         self._has_custom_llm = llm_client is not None
+        self._has_custom_verifier = verifier is not None
         self.llm = llm_client or LLMClient(settings)
         self.retrieval = retrieval or RetrievalPipeline(settings, llm_client=self.llm)
         self.verifier = verifier or CitationVerifier(settings, llm_client=self.llm)
@@ -451,6 +452,7 @@ class ChatService:
                 paper_ids=paper_ids,
                 requested_mode=requested_mode,
                 on_step=lambda st: emitted_steps.append(st.model_dump()),
+                llm_client=active_llm,
             )
             for st_dict in emitted_steps:
                 yield _sse_event("agent_step", st_dict)
@@ -466,6 +468,7 @@ class ChatService:
                 queries=agent_res.sub_questions,
                 evidences=agent_res.evidences,
                 max_score=agent_res.max_score,
+                rerank_source=agent_res.rerank_source,
                 route="general",
                 timings_ms={"agent_ms": agent_ms},
             )
@@ -478,10 +481,20 @@ class ChatService:
                 paper_ids=paper_ids,
                 history=history,
                 skip_rewrite=True,
+                llm_client=active_llm,
             )
             retrieval_ms = int((time.perf_counter() - t_ret) * 1000)
 
-        # Build evidence preview payload
+        # Build evidence preview + preliminary citations inside `evidence` event so inline [n]
+        # links are immediately clickable during streaming without breaking SSE event ordering
+        # (`evidence < token < citations < verification`, specs/05 §6).
+        papers_rows = self.db.scalars(select(PaperORM).where(PaperORM.id.in_(paper_ids))).all()
+        paper_files = {p.id: p.storage_key for p in papers_rows}
+        prelim_citations = (
+            self._build_citations(retrieval_res.evidences, {}, paper_files)
+            if retrieval_res.evidences
+            else []
+        )
         ev_preview = [
             {
                 "id": ev.evidence_id,
@@ -492,7 +505,13 @@ class ChatService:
             }
             for ev in retrieval_res.evidences
         ]
-        yield _sse_event("evidence", {"evidences": ev_preview})
+        yield _sse_event(
+            "evidence",
+            {
+                "evidences": ev_preview,
+                "citations": [c.model_dump() for c in prelim_citations],
+            },
+        )
 
         is_exploratory = req.reasoning_mode == "exploratory" or (
             active_methodology is not None
@@ -503,16 +522,27 @@ class ChatService:
             )
         )
 
-        # Refusal condition 1: max_score < threshold (when rerank is active & not general/exploratory)
+        # Refusal condition 1: retrieval gate
+        # - Online (active_llm configured): only hard-refuse on empty evidence or extreme irrelevance
+        #   from real Rerank API (< 0.05); gray-zone scores (0.05..threshold) and lexical_fallback
+        #   are delegated to the LLM's semantic `<<NO_ANSWER>>` check (Condition 2) to prevent
+        #   cross-lingual false refusals.
+        # - Offline (no active LLM, e.g. CI smoke20): preserve strict refusal_threshold gate.
+        online_extreme_floor = min(0.05, self.settings.refusal_threshold)
+        low_score_refusal = False
+        if not is_exploratory:
+            if active_llm.is_configured:
+                low_score_refusal = (
+                    retrieval_res.rerank_source == "api"
+                    and retrieval_res.max_score < online_extreme_floor
+                )
+            else:
+                low_score_refusal = retrieval_res.max_score < self.settings.refusal_threshold
+
         should_refuse_retrieval = (
             not req.allow_general_knowledge
             and self.settings.rerank_provider != "none"
-            and (
-                len(retrieval_res.evidences) == 0
-                or (
-                    not is_exploratory and retrieval_res.max_score < self.settings.refusal_threshold
-                )
-            )
+            and (len(retrieval_res.evidences) == 0 or low_score_refusal)
         )
         if should_refuse_retrieval:
             reason = f"在所选的 {len(paper_ids)} 篇论文中未找到与该问题直接相关的内容。"
@@ -524,9 +554,10 @@ class ChatService:
                     "query": req.content,
                     "queries": retrieval_res.queries,
                     "max_score": retrieval_res.max_score,
+                    "rerank_source": retrieval_res.rerank_source,
                     "refusal_trigger": "low_retrieval_score",
                 },
-                prompt_version="answer_system.v1",
+                prompt_version="answer_system.v2",
                 model=active_model,
                 t_start=t_start,
             )
@@ -534,7 +565,7 @@ class ChatService:
 
         # Build grounded prompt with explicit <EVIDENCE> delimiters (anti prompt injection)
         yield _sse_event("status", {"stage": "generating"})
-        sys_prompt, prompt_ver = load_prompt("answer_system", "v1")
+        sys_prompt, prompt_ver = load_prompt("answer_system", "v2")
         pinned_notes = [
             str(x).strip()
             for x in ((sess.settings or {}).get("pinned_notes") or [])
@@ -565,7 +596,11 @@ class ChatService:
             ev_lines.append(
                 f"[{ev.evidence_id}] ({ev.paper_short}, p.{ev.chunk.page_start + 1}, {sec})\n{ev.chunk.text}"
             )
-        extra_block = ("\n\n" + "\n".join(extra_obs)) if extra_obs else ""
+        extra_block = (
+            "\n\n<TOOL_AUXILIARY_DATA>\n" + "\n".join(extra_obs) + "\n</TOOL_AUXILIARY_DATA>"
+            if extra_obs
+            else ""
+        )
         question_block = (
             f"用户原始追问：{req.content}\n结合上下文后的完整意图：{standalone_query}"
             if standalone_query != req.content.strip()
@@ -574,8 +609,9 @@ class ChatService:
         user_prompt = (
             "<EVIDENCE>\n"
             + "\n\n".join(ev_lines)
+            + "\n</EVIDENCE>"
             + extra_block
-            + "\n</EVIDENCE>\n\n"
+            + "\n\n"
             + question_block
         )
 
@@ -633,7 +669,12 @@ class ChatService:
         yield _sse_event("status", {"stage": "verifying"})
         valid_ids = {e.evidence_id for e in retrieval_res.evidences}
         cleaned_answer, sentences, invalid_cit_count = parse_answer_sentences(raw_answer, valid_ids)
-        verdicts = self.verifier.verify_sentences(sentences, retrieval_res.evidences)
+        active_verifier = (
+            self.verifier
+            if self._has_custom_verifier
+            else CitationVerifier(self.settings, llm_client=active_llm)
+        )
+        verdicts = active_verifier.verify_sentences(sentences, retrieval_res.evidences)
 
         # Map quotes for sentence-level PDF highlighting
         quotes_by_ev: dict[int, str] = {}
@@ -645,8 +686,6 @@ class ChatService:
                     quotes_by_ev[eid] = qt
 
         citation_verdicts = aggregate_citation_verdicts(sentences, verdicts)
-        papers_rows = self.db.scalars(select(PaperORM).where(PaperORM.id.in_(paper_ids))).all()
-        paper_files = {p.id: p.storage_key for p in papers_rows}
         citations = self._build_citations(
             retrieval_res.evidences,
             quotes_by_ev,
@@ -749,6 +788,7 @@ class ChatService:
                 "agent_budget": agent_budget_dict,
                 "termination_reason": (agent_budget_dict or {}).get("termination_reason"),
                 "max_score": retrieval_res.max_score,
+                "rerank_source": retrieval_res.rerank_source,
                 "invalid_citation_count": invalid_cit_count,
                 "evidence_chunk_ids": [e.chunk.id for e in retrieval_res.evidences],
                 "evidences_detail": evidences_detail,
