@@ -122,7 +122,10 @@ class AdminEvalService:
                 )
                 if r.status_code == 200:
                     return {"ok": True, "message": f"模型 {model} 连通性测试通过。"}
-                return {"ok": False, "message": f"HTTP {r.status_code}: {redact_secrets(r.text[:160])}"}
+                return {
+                    "ok": False,
+                    "message": f"HTTP {r.status_code}: {redact_secrets(r.text[:160])}",
+                }
         except Exception as exc:
             return {"ok": False, "message": f"连接失败：{redact_secrets(str(exc)[:160])}"}
 

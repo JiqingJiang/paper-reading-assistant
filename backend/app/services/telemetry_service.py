@@ -178,7 +178,7 @@ class TelemetryService:
                     FlywheelCandidate(
                         message_id=msg.id,
                         session_id=sess.id,
-                        priority=priority,  # type: ignore[arg-type]
+                        priority=priority,
                         reasons=reasons,
                         query_preview=str(payload.get("query") or "")[:120],
                         verdicts_summary=dict(payload.get("verdicts_summary") or {}),

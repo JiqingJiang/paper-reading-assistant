@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import structlog
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api.routers import (
     admin_evals,
@@ -42,6 +45,26 @@ structlog.configure(
 logger = structlog.get_logger(__name__)
 
 
+class _MethodOverrideMiddleware:
+    """Allow POST + X-HTTP-Method-Override (PATCH/PUT/DELETE) for gateways that block non-GET/POST."""
+
+    _ALLOWED = frozenset({"PATCH", "PUT", "DELETE"})
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope.get("method") == "POST":
+            for k, v in scope.get("headers", ()):
+                if k.lower() == b"x-http-method-override":
+                    override = v.decode("latin-1").strip().upper()
+                    if override in self._ALLOWED:
+                        scope = dict(scope)
+                        scope["method"] = override
+                    break
+        await self.app(scope, receive, send)
+
+
 def create_app(settings_override: Settings | None = None) -> FastAPI:
     settings = settings_override or get_settings()
 
@@ -63,6 +86,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         version=settings.app_version,
         lifespan=lifespan,
     )
+
+    app.add_middleware(_MethodOverrideMiddleware)
 
     if settings.app_env != "prod":
         app.add_middleware(
@@ -121,7 +146,33 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(workflows.router, prefix="/api")
     app.include_router(admin_evals.router, prefix="/api")
     app.include_router(telemetry.router, prefix="/api")
+
+    _mount_frontend_spa(app, settings.frontend_dist_dir)
     return app
+
+
+def _mount_frontend_spa(app: FastAPI, dist_dir: Path | None) -> None:
+    """Serve built SPA static assets when FRONTEND_DIST_DIR is configured (e.g. single-container HF Spaces)."""
+    if dist_dir is None:
+        return
+    resolved_dist = dist_dir.resolve()
+    index_html = resolved_dist / "index.html"
+    if not index_html.is_file():
+        return
+
+    assets_dir = resolved_dist / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str) -> FileResponse:
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        if full_path:
+            candidate = (resolved_dist / full_path).resolve()
+            if candidate.is_file() and candidate.is_relative_to(resolved_dist):
+                return FileResponse(candidate)
+        return FileResponse(index_html)
 
 
 app = create_app()

@@ -206,16 +206,44 @@
         ],
         "summary": "Logout",
         "operationId": "logout_api_auth_logout_post",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          }
-        },
         "security": [
           {
             "HTTPBearer": []
           }
-        ]
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/auth/me": {
@@ -225,6 +253,29 @@
         ],
         "summary": "Me",
         "operationId": "me_api_auth_me_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -235,13 +286,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/admin/invites": {
@@ -251,27 +307,55 @@
         ],
         "summary": "List Invites",
         "operationId": "list_invites_api_admin_invites_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/InviteCodePublic"
                   },
-                  "type": "array",
                   "title": "Response List Invites Api Admin Invites Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       },
       "post": {
         "tags": [
@@ -279,15 +363,38 @@
         ],
         "summary": "Create Invite",
         "operationId": "create_invite_api_admin_invites_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/InviteCodeCreateRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -310,12 +417,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/papers": {
@@ -328,6 +430,24 @@
         "security": [
           {
             "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "requestBody": {
@@ -497,6 +617,22 @@
               "default": 20,
               "title": "Page Size"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -506,6 +642,60 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaginatedResponse_PaperSummary_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/papers/demo-sample": {
+      "post": {
+        "tags": [
+          "papers"
+        ],
+        "summary": "Load Demo Sample",
+        "operationId": "load_demo_sample_api_papers_demo_sample_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoSampleResponse"
                 }
               }
             }
@@ -543,6 +733,22 @@
             "schema": {
               "type": "string",
               "title": "Paper Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -588,6 +794,22 @@
             "schema": {
               "type": "string",
               "title": "Paper Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -644,6 +866,22 @@
               "type": "string",
               "title": "Paper Id"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -683,6 +921,22 @@
             "schema": {
               "type": "string",
               "title": "Paper Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -730,6 +984,22 @@
             "schema": {
               "type": "string",
               "title": "Paper Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -787,6 +1057,22 @@
             "schema": {
               "type": "string",
               "title": "Paper Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -851,6 +1137,22 @@
               "title": "Pages"
             },
             "description": "Comma-separated 0-based page indices"
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -897,6 +1199,22 @@
             "schema": {
               "type": "string",
               "title": "Paper Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -954,6 +1272,22 @@
               "type": "integer",
               "title": "Page Index"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -1008,6 +1342,22 @@
               "type": "string",
               "title": "Block Id"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -1039,27 +1389,55 @@
         ],
         "summary": "List Collections",
         "operationId": "list_collections_api_collections_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/CollectionPublic"
                   },
-                  "type": "array",
                   "title": "Response List Collections Api Collections Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       },
       "post": {
         "tags": [
@@ -1067,15 +1445,38 @@
         ],
         "summary": "Create Collection",
         "operationId": "create_collection_api_collections_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CollectionCreateRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -1098,12 +1499,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/collections/{collection_id}": {
@@ -1126,6 +1522,22 @@
             "schema": {
               "type": "string",
               "title": "Collection Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -1171,6 +1583,22 @@
             "schema": {
               "type": "string",
               "title": "Collection Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -1227,6 +1655,22 @@
               "type": "string",
               "title": "Collection Id"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -1266,6 +1710,22 @@
             "schema": {
               "type": "string",
               "title": "Collection Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -1333,6 +1793,22 @@
               "type": "string",
               "title": "Paper Id"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -1359,27 +1835,55 @@
         ],
         "summary": "List Sessions",
         "operationId": "list_sessions_api_chat_sessions_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/ChatSessionPublic"
                   },
-                  "type": "array",
                   "title": "Response List Sessions Api Chat Sessions Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       },
       "post": {
         "tags": [
@@ -1387,15 +1891,38 @@
         ],
         "summary": "Create Session",
         "operationId": "create_session_api_chat_sessions_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ChatSessionCreateRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -1418,12 +1945,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/chat/sessions/{session_id}": {
@@ -1446,6 +1968,22 @@
             "schema": {
               "type": "string",
               "title": "Session Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -1502,6 +2040,22 @@
               "type": "string",
               "title": "Session Id"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -1541,6 +2095,22 @@
             "schema": {
               "type": "string",
               "title": "Session Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -1588,6 +2158,22 @@
             "schema": {
               "type": "string",
               "title": "Session Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -1637,6 +2223,22 @@
             "schema": {
               "type": "string",
               "title": "Session Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -1692,6 +2294,22 @@
             "schema": {
               "type": "string",
               "title": "Message Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -1752,6 +2370,22 @@
               "default": "all",
               "title": "Scope"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -1790,6 +2424,24 @@
         "security": [
           {
             "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "requestBody": {
@@ -1847,6 +2499,22 @@
               "type": "string",
               "title": "Methodology Id"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "requestBody": {
@@ -1902,11 +2570,85 @@
               "type": "string",
               "title": "Methodology Id"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/methodologies/restore-defaults": {
+      "post": {
+        "tags": [
+          "methodologies"
+        ],
+        "summary": "Restore Default Methodologies",
+        "operationId": "restore_default_methodologies_api_methodologies_restore_defaults_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MethodologyPublic"
+                  },
+                  "title": "Response Restore Default Methodologies Api Methodologies Restore Defaults Post"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -1928,27 +2670,55 @@
         ],
         "summary": "List Llm Providers",
         "operationId": "list_llm_providers_api_llm_providers_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/LLMProviderPublic"
                   },
-                  "type": "array",
                   "title": "Response List Llm Providers Api Llm Providers Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       },
       "post": {
         "tags": [
@@ -1956,15 +2726,38 @@
         ],
         "summary": "Create Llm Provider",
         "operationId": "create_llm_provider_api_llm_providers_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/LLMProviderCreateRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -1987,12 +2780,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/llm-providers/discover-models": {
@@ -2002,15 +2790,38 @@
         ],
         "summary": "Discover Llm Models",
         "operationId": "discover_llm_models_api_llm_providers_discover_models_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/LLMProviderDiscoverModelsRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -2033,12 +2844,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/llm-providers/{provider_id}": {
@@ -2061,6 +2867,22 @@
             "schema": {
               "type": "string",
               "title": "Provider Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -2117,6 +2939,22 @@
               "type": "string",
               "title": "Provider Id"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -2156,6 +2994,22 @@
             "schema": {
               "type": "string",
               "title": "Provider Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -2203,6 +3057,22 @@
             "schema": {
               "type": "string",
               "title": "Provider Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -2268,6 +3138,22 @@
               "type": "string",
               "title": "Paper Id"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -2315,6 +3201,22 @@
               "type": "string",
               "title": "Paper Id"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -2348,15 +3250,38 @@
         ],
         "summary": "Import Paper",
         "operationId": "import_paper_api_papers_import_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PaperImportRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -2379,12 +3304,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/chat/quick": {
@@ -2394,15 +3314,38 @@
         ],
         "summary": "Quick Ask",
         "operationId": "quick_ask_api_chat_quick_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/QuickAskRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -2425,12 +3368,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/compare": {
@@ -2440,27 +3378,55 @@
         ],
         "summary": "List Compares",
         "operationId": "list_compares_api_compare_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/CompareTablePublic"
                   },
-                  "type": "array",
                   "title": "Response List Compares Api Compare Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       },
       "post": {
         "tags": [
@@ -2468,15 +3434,38 @@
         ],
         "summary": "Create Compare",
         "operationId": "create_compare_api_compare_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CompareCreateRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -2499,12 +3488,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/compare/{compare_id}": {
@@ -2527,6 +3511,22 @@
             "schema": {
               "type": "string",
               "title": "Compare Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -2574,6 +3574,22 @@
             "schema": {
               "type": "string",
               "title": "Compare Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -2631,6 +3647,22 @@
             "schema": {
               "type": "string",
               "title": "Compare Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -2700,6 +3732,22 @@
               "default": "md",
               "title": "Format"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -2731,27 +3779,55 @@
         ],
         "summary": "List Reviews",
         "operationId": "list_reviews_api_reviews_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/ReviewDraftPublic"
                   },
-                  "type": "array",
                   "title": "Response List Reviews Api Reviews Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       },
       "post": {
         "tags": [
@@ -2759,15 +3835,38 @@
         ],
         "summary": "Create Review",
         "operationId": "create_review_api_reviews_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ReviewCreateRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -2790,12 +3889,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/reviews/{review_id}": {
@@ -2818,6 +3912,22 @@
             "schema": {
               "type": "string",
               "title": "Review Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -2865,6 +3975,22 @@
             "schema": {
               "type": "string",
               "title": "Review Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -2922,6 +4048,22 @@
             "schema": {
               "type": "string",
               "title": "Review Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -2997,6 +4139,22 @@
                 }
               ],
               "title": "Style"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -3082,6 +4240,22 @@
               ],
               "title": "Q"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -3120,6 +4294,24 @@
         "security": [
           {
             "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "requestBody": {
@@ -3177,6 +4369,22 @@
               "type": "string",
               "title": "Note Id"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "requestBody": {
@@ -3232,6 +4440,22 @@
               "type": "string",
               "title": "Note Id"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -3279,6 +4503,22 @@
               ],
               "title": "Paper Id"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -3310,27 +4550,55 @@
         ],
         "summary": "List Users",
         "operationId": "list_users_api_admin_users_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/UserPublic"
                   },
-                  "type": "array",
                   "title": "Response List Users Api Admin Users Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/admin/users/{user_id}": {
@@ -3353,6 +4621,22 @@
             "schema": {
               "type": "string",
               "title": "User Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -3397,28 +4681,56 @@
         ],
         "summary": "Get Usage",
         "operationId": "get_usage_api_admin_usage_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
                   "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
                   "title": "Response Get Usage Api Admin Usage Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/admin/model-settings": {
@@ -3428,25 +4740,53 @@
         ],
         "summary": "Get Model Settings",
         "operationId": "get_model_settings_api_admin_model_settings_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
                   "type": "object",
+                  "additionalProperties": true,
                   "title": "Response Get Model Settings Api Admin Model Settings Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       },
       "put": {
         "tags": [
@@ -3454,17 +4794,40 @@
         ],
         "summary": "Put Model Settings",
         "operationId": "put_model_settings_api_admin_model_settings_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
                 "type": "object",
+                "additionalProperties": true,
                 "title": "Payload"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -3472,8 +4835,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
                   "type": "object",
+                  "additionalProperties": true,
                   "title": "Response Put Model Settings Api Admin Model Settings Put"
                 }
               }
@@ -3489,12 +4852,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/admin/model-settings/test": {
@@ -3504,15 +4862,38 @@
         ],
         "summary": "Test Model Settings",
         "operationId": "test_model_settings_api_admin_model_settings_test_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ModelTestRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -3520,8 +4901,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
                   "type": "object",
+                  "additionalProperties": true,
                   "title": "Response Test Model Settings Api Admin Model Settings Test Post"
                 }
               }
@@ -3537,12 +4918,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/admin/traces": {
@@ -3601,6 +4977,22 @@
               ],
               "title": "Status"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -3649,6 +5041,22 @@
             "schema": {
               "type": "string",
               "title": "Message Id"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
             }
           }
         ],
@@ -3699,6 +5107,22 @@
               "type": "string",
               "title": "Message Id"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -3748,6 +5172,22 @@
               "type": "string",
               "title": "Message Id"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "requestBody": {
@@ -3793,28 +5233,56 @@
         ],
         "summary": "List Eval Datasets",
         "operationId": "list_eval_datasets_api_evals_datasets_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
                   "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
                   "title": "Response List Eval Datasets Api Evals Datasets Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/evals/runs": {
@@ -3824,28 +5292,56 @@
         ],
         "summary": "List Eval Runs",
         "operationId": "list_eval_runs_api_evals_runs_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
                   "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
                   "title": "Response List Eval Runs Api Evals Runs Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       },
       "post": {
         "tags": [
@@ -3853,15 +5349,38 @@
         ],
         "summary": "Create Eval Run",
         "operationId": "create_eval_run_api_evals_runs_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/EvalRunCreateRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -3869,8 +5388,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
                   "type": "object",
+                  "additionalProperties": true,
                   "title": "Response Create Eval Run Api Evals Runs Post"
                 }
               }
@@ -3886,12 +5405,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/evals/runs/{run_id}/items": {
@@ -3915,6 +5429,22 @@
               "type": "string",
               "title": "Run Id"
             }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
           }
         ],
         "responses": {
@@ -3929,6 +5459,200 @@
                     "additionalProperties": true
                   },
                   "title": "Response List Eval Run Items Api Evals Runs  Run Id  Items Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/telemetry/events": {
+      "post": {
+        "tags": [
+          "telemetry-flywheel"
+        ],
+        "summary": "Ingest Telemetry Events",
+        "operationId": "ingest_telemetry_events_api_telemetry_events_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelemetryBatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelemetryBatchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/flywheel/overview": {
+      "get": {
+        "tags": [
+          "telemetry-flywheel"
+        ],
+        "summary": "Get Flywheel Overview",
+        "operationId": "get_flywheel_overview_api_admin_flywheel_overview_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "default": 30,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlywheelOverviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/flywheel/harvest": {
+      "post": {
+        "tags": [
+          "telemetry-flywheel"
+        ],
+        "summary": "Harvest Flywheel Badcases",
+        "operationId": "harvest_flywheel_badcases_api_admin_flywheel_harvest_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-PaperLens-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paperlens-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlywheelHarvestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlywheelHarvestResponse"
                 }
               }
             }
@@ -3987,6 +5711,21 @@
               "closed"
             ],
             "title": "Registration Mode"
+          },
+          "sandbox_mode": {
+            "type": "boolean",
+            "title": "Sandbox Mode",
+            "default": false
+          },
+          "sandbox_retention_hours": {
+            "type": "integer",
+            "title": "Sandbox Retention Hours",
+            "default": 24
+          },
+          "sandbox_max_papers_per_user": {
+            "type": "integer",
+            "title": "Sandbox Max Papers Per User",
+            "default": 5
           }
         },
         "type": "object",
@@ -4548,6 +6287,38 @@
             ],
             "title": "Title"
           },
+          "scope_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "paper",
+                  "collection",
+                  "custom",
+                  "library",
+                  "notes"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Type"
+          },
+          "scope_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Ids"
+          },
           "settings": {
             "anyOf": [
               {
@@ -4840,6 +6611,35 @@
         ],
         "title": "CompareTablePublic"
       },
+      "DemoSampleResponse": {
+        "properties": {
+          "paper": {
+            "$ref": "#/components/schemas/PaperSummary"
+          },
+          "created": {
+            "type": "boolean",
+            "title": "Created"
+          },
+          "sample_questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sample Questions"
+          },
+          "highlight_hint": {
+            "type": "string",
+            "title": "Highlight Hint",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "paper",
+          "created"
+        ],
+        "title": "DemoSampleResponse"
+      },
       "EvalRunCreateRequest": {
         "properties": {
           "dataset": {
@@ -4882,6 +6682,35 @@
             "type": "boolean",
             "title": "Added To Eval",
             "default": false
+          },
+          "citation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Citation Id"
+          },
+          "error_category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "wrong_span",
+                  "unsupported_claim",
+                  "unlocated",
+                  "wrong_paper",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Category"
           }
         },
         "type": "object",
@@ -4933,6 +6762,190 @@
           "created_at"
         ],
         "title": "FeedbackPublic"
+      },
+      "FlywheelCandidate": {
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "title": "Message Id"
+          },
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Priority"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "query_preview": {
+            "type": "string",
+            "title": "Query Preview",
+            "default": ""
+          },
+          "verdicts_summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Verdicts Summary"
+          },
+          "feedback_rating": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feedback Rating"
+          },
+          "already_in_eval": {
+            "type": "boolean",
+            "title": "Already In Eval",
+            "default": false
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "message_id",
+          "session_id",
+          "priority"
+        ],
+        "title": "FlywheelCandidate"
+      },
+      "FlywheelHarvestRequest": {
+        "properties": {
+          "message_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Message Ids"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 20
+          }
+        },
+        "type": "object",
+        "title": "FlywheelHarvestRequest"
+      },
+      "FlywheelHarvestResponse": {
+        "properties": {
+          "harvested_count": {
+            "type": "integer",
+            "title": "Harvested Count"
+          },
+          "dataset": {
+            "type": "string",
+            "title": "Dataset",
+            "default": "badcases"
+          },
+          "item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Item Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "harvested_count"
+        ],
+        "title": "FlywheelHarvestResponse"
+      },
+      "FlywheelOverviewResponse": {
+        "properties": {
+          "window_days": {
+            "type": "integer",
+            "title": "Window Days"
+          },
+          "total_qa_messages": {
+            "type": "integer",
+            "title": "Total Qa Messages"
+          },
+          "total_telemetry_events": {
+            "type": "integer",
+            "title": "Total Telemetry Events"
+          },
+          "event_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Event Counts"
+          },
+          "implicit_positive_rate": {
+            "type": "number",
+            "title": "Implicit Positive Rate"
+          },
+          "citation_click_rate": {
+            "type": "number",
+            "title": "Citation Click Rate"
+          },
+          "citation_locate_rate": {
+            "type": "number",
+            "title": "Citation Locate Rate"
+          },
+          "citation_error_rate": {
+            "type": "number",
+            "title": "Citation Error Rate"
+          },
+          "onboarding_completion_rate": {
+            "type": "number",
+            "title": "Onboarding Completion Rate"
+          },
+          "budget_hit_rate": {
+            "type": "number",
+            "title": "Budget Hit Rate"
+          },
+          "pending_badcase_count": {
+            "type": "integer",
+            "title": "Pending Badcase Count"
+          },
+          "badcase_candidates": {
+            "items": {
+              "$ref": "#/components/schemas/FlywheelCandidate"
+            },
+            "type": "array",
+            "title": "Badcase Candidates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "window_days",
+          "total_qa_messages",
+          "total_telemetry_events",
+          "implicit_positive_rate",
+          "citation_click_rate",
+          "citation_locate_rate",
+          "citation_error_rate",
+          "onboarding_completion_rate",
+          "budget_hit_rate",
+          "pending_badcase_count"
+        ],
+        "title": "FlywheelOverviewResponse"
       },
       "HTTPValidationError": {
         "properties": {
@@ -7160,6 +9173,109 @@
         ],
         "title": "Span",
         "description": "Source location of a block (supports multi-column/cross-page merged blocks)."
+      },
+      "TelemetryBatchRequest": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TelemetryEventIn"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Events"
+          }
+        },
+        "type": "object",
+        "title": "TelemetryBatchRequest"
+      },
+      "TelemetryBatchResponse": {
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "title": "Accepted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "title": "TelemetryBatchResponse"
+      },
+      "TelemetryEventIn": {
+        "properties": {
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "citation_click",
+              "citation_flag_error",
+              "answer_copy",
+              "answer_save_note",
+              "answer_regenerate",
+              "refusal_override",
+              "trace_expanded",
+              "onboarding_sample_loaded",
+              "onboarding_first_citation_jump"
+            ],
+            "title": "Event Type"
+          },
+          "paper_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paper Id"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          },
+          "citation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Citation Id"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_type"
+        ],
+        "title": "TelemetryEventIn"
       },
       "UserPublic": {
         "properties": {

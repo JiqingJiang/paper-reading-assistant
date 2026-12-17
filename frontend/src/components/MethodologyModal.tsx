@@ -373,7 +373,7 @@ export function MethodologyModal({ methodologies, defaultScope, onRun, onClose }
                     <input
                       value={customFocus}
                       onChange={(e) => setCustomFocus(e.target.value)}
-                      placeholder="例如：重点拆解其中的伪瞬态分析（PTA）机制"
+                      placeholder="例如：重点拆解其中的核心算法与消融实验设计"
                       className="flex-1 px-3 py-1.5 text-xs border border-rule rounded-[6px] bg-paper/40"
                     />
                     <button

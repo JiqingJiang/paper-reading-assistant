@@ -130,8 +130,9 @@ class LLMProviderService:
         ).all()
         items = [self._to_public(r) for r in rows]
         has_user_default = any(item.is_default for item in items)
+        has_user_configured = any(item.has_api_key for item in items)
         sys_entry = self._build_system_env_public(is_default=not has_user_default)
-        if sys_entry is not None:
+        if sys_entry is not None and (sys_entry.has_api_key or not has_user_configured):
             items.append(sys_entry)
         return items
 
@@ -255,13 +256,13 @@ class LLMProviderService:
         """Resolve an LLMClient instance, active model name, and human-readable provider label."""
         req_model = (model or "").strip()
 
-        if provider_id == SYSTEM_ENV_PROVIDER_ID:
+        if provider_id == SYSTEM_ENV_PROVIDER_ID and self.settings.llm_api_key.strip():
             chosen_model = req_model or self.settings.llm_model
             client = LLMClient(self.settings, model=chosen_model)
             return client, chosen_model, "系统默认 (.env)"
 
         row: LLMProviderORM | None = None
-        if provider_id:
+        if provider_id and provider_id != SYSTEM_ENV_PROVIDER_ID:
             row = self._get_owned(user_id, provider_id)
         else:
             row = self.db.scalar(
@@ -270,6 +271,15 @@ class LLMProviderService:
                     LLMProviderORM.is_default.is_(True),
                 )
             )
+            if row is None and not self.settings.llm_api_key.strip():
+                candidates = self.db.scalars(
+                    select(LLMProviderORM)
+                    .where(LLMProviderORM.user_id == user_id)
+                    .order_by(LLMProviderORM.updated_at.desc())
+                ).all()
+                row = next(
+                    (c for c in candidates if self._decrypt_key(c.api_key or "").strip()), None
+                )
 
         if row is not None:
             chosen_model = (

@@ -57,3 +57,6 @@ class InviteCodePublic(BaseModel):
 
 class AuthConfigPublic(BaseModel):
     registration_mode: Literal["open", "invite", "closed"]
+    sandbox_mode: bool = False
+    sandbox_retention_hours: int = 24
+    sandbox_max_papers_per_user: int = 5

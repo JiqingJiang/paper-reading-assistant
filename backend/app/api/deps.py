@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Generator
 
-from fastapi import Depends
+from fastapi import Depends, Header
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -93,11 +93,17 @@ def check_db_health(db: Session = Depends(get_db)) -> bool:
 
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    x_paperlens_token: str | None = Header(default=None, alias="X-PaperLens-Token"),
     auth_service: AuthService = Depends(get_auth_service),
 ) -> UserPublic:
-    if credentials is None or not credentials.credentials:
+    token = (x_paperlens_token or "").strip()
+    if token.lower().startswith("bearer "):
+        token = token[7:].strip()
+    if not token and credentials is not None:
+        token = credentials.credentials
+    if not token:
         raise AppError("UNAUTHORIZED", "请先登录。", 401)
-    return auth_service.get_user_from_access_token(credentials.credentials)
+    return auth_service.get_user_from_access_token(token)
 
 
 def get_admin_user(user: UserPublic = Depends(get_current_user)) -> UserPublic:

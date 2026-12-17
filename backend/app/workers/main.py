@@ -10,13 +10,15 @@ import socket
 import threading
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import structlog
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.storage.local import LocalFileStorage
+from app.adapters.vectorstore.qdrant_store import QdrantVectorStore
 from app.config import Settings, get_settings
 from app.db.base import new_uuid7
 from app.db.models import PaperORM, ReferenceORM
@@ -177,6 +179,57 @@ class WorkerRunner:
         )
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
+        self._last_sandbox_cleanup: float = 0.0
+
+    def cleanup_expired_sandbox_papers(self) -> int:
+        if not self.settings.sandbox_mode or self.settings.sandbox_retention_hours <= 0:
+            return 0
+        cutoff = datetime.now(UTC) - timedelta(hours=self.settings.sandbox_retention_hours)
+        storage = LocalFileStorage(self.settings.data_dir)
+        vector_store: QdrantVectorStore | None = None
+        removed = 0
+        with self.session_factory() as db:
+            papers = list(
+                db.scalars(
+                    select(PaperORM).where(
+                        PaperORM.filename != "PaperLens_Verifiable_Reading_Demo.pdf"
+                    )
+                )
+            )
+            expired = []
+            for p in papers:
+                created = p.created_at
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=UTC)
+                if created < cutoff:
+                    expired.append(p)
+            if not expired:
+                return 0
+            try:
+                vector_store = QdrantVectorStore(self.settings)
+            except Exception:
+                logger.warning("worker.sandbox_cleanup_qdrant_init_failed")
+            for p in expired:
+                pid, uid = p.id, p.user_id
+                if vector_store is not None:
+                    try:
+                        vector_store.delete_paper(user_id=uid, paper_id=pid)
+                    except Exception:
+                        logger.warning("worker.sandbox_cleanup_vector_failed", paper_id=pid)
+                db.delete(p)
+                db.commit()
+                try:
+                    storage.delete_paper_dir(pid)
+                except Exception:
+                    logger.warning("worker.sandbox_cleanup_file_failed", paper_id=pid)
+                removed += 1
+        if removed:
+            logger.info(
+                "worker.sandbox_cleanup_done",
+                removed=removed,
+                retention_hours=self.settings.sandbox_retention_hours,
+            )
+        return removed
 
     def process_one(self) -> bool:
         with self.session_factory() as db:
@@ -218,6 +271,17 @@ class WorkerRunner:
     def run_forever(self) -> None:
         logger.info("worker.started", worker_id=self.worker_id)
         while not self._stop_event.is_set():
+            if self.settings.sandbox_mode and self.settings.sandbox_retention_hours > 0:
+                now_mono = time.monotonic()
+                if (
+                    now_mono - self._last_sandbox_cleanup >= 600.0
+                    or self._last_sandbox_cleanup == 0.0
+                ):
+                    self._last_sandbox_cleanup = now_mono
+                    try:
+                        self.cleanup_expired_sandbox_papers()
+                    except Exception:
+                        logger.exception("worker.sandbox_cleanup_error", worker_id=self.worker_id)
             try:
                 did_work = self.process_one()
             except Exception:

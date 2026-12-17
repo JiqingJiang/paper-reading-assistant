@@ -89,9 +89,7 @@ def parse_answer_sentences(
     raw_sentences = split_sentences_with_blocks(cleaned_answer)
     sentences: list[AnswerSentence] = []
     for idx, (sent, block_idx) in enumerate(raw_sentences):
-        cits = [
-            int(n) for grp in _CIT_GROUP_RE.findall(sent) for n in re.findall(r"\d+", grp)
-        ]
+        cits = [int(n) for grp in _CIT_GROUP_RE.findall(sent) for n in re.findall(r"\d+", grp)]
         normalized = _LEADING_MD_RE.sub("", sent).strip()
         is_analytical_or_general = any(
             normalized.startswith(prefix) for prefix in _NON_FACTUAL_PREFIXES

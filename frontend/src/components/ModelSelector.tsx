@@ -166,9 +166,20 @@ export function ModelSelector({
           compact ? "px-2 py-1 text-[11px] max-w-[148px]" : "px-2.5 py-1 text-xs max-w-[188px]"
         }`}
       >
-        <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" />
+        <span
+          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+            active.provider && !active.provider.has_api_key && active.provider.provider_type !== "ollama"
+              ? "bg-amber-500"
+              : "bg-accent"
+          }`}
+        />
         <Cpu className={compact ? "w-3 h-3 shrink-0 text-ink-2" : "w-3.5 h-3.5 shrink-0 text-ink-2"} />
         <span className="truncate font-mono font-medium">{active.model}</span>
+        {active.provider &&
+          !active.provider.has_api_key &&
+          active.provider.provider_type !== "ollama" && (
+            <span className="text-[10px] font-medium text-amber-700 shrink-0">未配Key</span>
+          )}
         <ChevronDown className="w-3 h-3 shrink-0 opacity-60" />
       </button>
 

@@ -469,7 +469,7 @@ export function MethodologiesPage() {
                     <input
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="例如：模拟电路收敛性审计"
+                      placeholder="例如：实验可复现性审计"
                       className="w-full px-3 py-2 text-xs border border-rule rounded-xl bg-paper/50 focus:outline-none focus:bg-sheet focus:border-accent"
                     />
                   </div>

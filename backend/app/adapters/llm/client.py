@@ -454,8 +454,17 @@ class LLMClient:
                         yield ("token", content_delta)
             return
 
-        # Offline streaming fallback
-        full_text = self._offline_grounded_synthesis(messages)
+        # Offline streaming fallback: only synthesize extractive snippets in automated tests;
+        # in real user sessions, explicitly inform the user that no LLM API was called.
+        if self.settings.app_env == "test":
+            full_text = self._offline_grounded_synthesis(messages)
+        else:
+            full_text = (
+                "⚠️ **未调用大模型 API**：当前选中的模型配置缺少有效 API Key，系统未向任何大模型发起请求（未生成真实回答）。\n\n"
+                "请检查以下两项后重新提问：\n"
+                "1. 点击输入框左下角的 **模型选择器**，确认已切换到你配置好 API Key 的供应商；\n"
+                "2. 或前往左侧 **「设置」** 页面，添加模型供应商、填入 API Key、点击「测试连接」并设为默认。"
+            )
         step = 18
         for i in range(0, len(full_text), step):
             yield ("token", full_text[i : i + step])

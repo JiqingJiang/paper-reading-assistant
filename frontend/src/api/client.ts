@@ -179,15 +179,23 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const token = useAuthStore.getState().accessToken;
   const headers = new Headers(options.headers);
-  if (token && !headers.has("Authorization")) {
-    headers.set("Authorization", `Bearer ${token}`);
+  if (token && !headers.has("X-PaperLens-Token")) {
+    headers.set("X-PaperLens-Token", token);
   }
   if (!(options.body instanceof FormData) && options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
+  const rawMethod = (options.method ?? "GET").toUpperCase();
+  let fetchMethod = options.method;
+  if (rawMethod === "PATCH" || rawMethod === "PUT" || rawMethod === "DELETE") {
+    headers.set("X-HTTP-Method-Override", rawMethod);
+    fetchMethod = "POST";
+  }
+
   const res = await fetch(`/api${path}`, {
     ...options,
+    method: fetchMethod,
     headers,
     credentials: "include",
   });
@@ -265,7 +273,7 @@ export const api = {
   fetchPageImageBlobUrl: async (paperId: string, pageIndex: number): Promise<string> => {
     const token = useAuthStore.getState().accessToken;
     const headers = new Headers();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
+    if (token) headers.set("X-PaperLens-Token", token);
     const res = await fetch(`/api/papers/${paperId}/pages/${pageIndex}/image`, {
       headers,
       credentials: "include",
@@ -277,7 +285,7 @@ export const api = {
   fetchBlockImageBlobUrl: async (paperId: string, blockId: string): Promise<string> => {
     const token = useAuthStore.getState().accessToken;
     const headers = new Headers();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
+    if (token) headers.set("X-PaperLens-Token", token);
     const res = await fetch(
       `/api/papers/${paperId}/blocks/${encodeURIComponent(blockId)}/image`,
       {
@@ -422,7 +430,7 @@ export const api = {
   downloadAuthedFile: async (path: string, filename: string) => {
     const token = useAuthStore.getState().accessToken;
     const headers = new Headers();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
+    if (token) headers.set("X-PaperLens-Token", token);
     const res = await fetch(`/api${path}`, { headers, credentials: "include" });
     if (!res.ok) throw new Error("导出失败");
     const blob = await res.blob();
@@ -512,7 +520,7 @@ export const api = {
   ): Promise<void> => {
     const token = useAuthStore.getState().accessToken;
     const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (token) headers.Authorization = `Bearer ${token}`;
+    if (token) headers["X-PaperLens-Token"] = token;
 
     const res = await fetch(`/api/chat/sessions/${sessionId}/messages`, {
       method: "POST",

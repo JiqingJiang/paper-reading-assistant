@@ -286,9 +286,7 @@ def run_evaluation(
                 else:
                     low_score_refused = max_sc < eval_settings.refusal_threshold
 
-                refused = eval_settings.rerank_provider != "none" and (
-                    not evs or low_score_refused
-                )
+                refused = eval_settings.rerank_provider != "none" and (not evs or low_score_refused)
 
                 pred_text = ""
                 r8 = 0.0
@@ -375,7 +373,9 @@ def run_evaluation(
                     cit_precs.append(c_prec)
 
                     ev_by_id = {e.evidence_id: e for e in evs}
-                    cited_texts = [ev_by_id[cid].chunk.text for cid in set(cited_ids) if cid in ev_by_id]
+                    cited_texts = [
+                        ev_by_id[cid].chunk.text for cid in set(cited_ids) if cid in ev_by_id
+                    ]
                     c_rec = citation_recall_score(cited_texts, gold_ev_list)
                     cit_recalls.append(c_rec)
 
@@ -508,9 +508,7 @@ def run_evaluation(
             "citation_support_rate": round(
                 sum(vals["cit_support"]) / max(1, len(vals["cit_support"])), 4
             ),
-            "citation_recall": round(
-                sum(vals["cit_recall"]) / max(1, len(vals["cit_recall"])), 4
-            ),
+            "citation_recall": round(sum(vals["cit_recall"]) / max(1, len(vals["cit_recall"])), 4),
             "citation_locate_rate": round(
                 sum(vals["cit_locate"]) / max(1, len(vals["cit_locate"])), 4
             ),

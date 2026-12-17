@@ -245,9 +245,7 @@ class CitationVerifier:
             # Offline lexical entailment fallback with calibrated confidence
             eff_cits = effective_cits_map[s.idx]
             s_toks = set(tokenize_multilingual(s.text))
-            combined_ev_text = " ".join(
-                ev_map[eid].chunk.text for eid in eff_cits if eid in ev_map
-            )
+            combined_ev_text = " ".join(ev_map[eid].chunk.text for eid in eff_cits if eid in ev_map)
             e_toks = set(tokenize_multilingual(combined_ev_text))
             overlap_ratio = len(s_toks & e_toks) / max(1, len(s_toks))
             first_eid = eff_cits[0]

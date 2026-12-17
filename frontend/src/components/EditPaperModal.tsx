@@ -100,7 +100,7 @@ export function EditPaperModal({ paper, onClose }: EditPaperModalProps) {
             <input
               value={authorsText}
               onChange={(e) => setAuthorsText(e.target.value)}
-              placeholder="例如：孙嘉泰, 金洲 或 Jiatai Sun, Zhou Jin"
+              placeholder="例如：张三, 李四 或 Alice Smith, Bob Lee"
               className="w-full px-3 py-1.5 border border-rule rounded-[6px] bg-paper/40 text-ink"
             />
           </div>
@@ -120,7 +120,7 @@ export function EditPaperModal({ paper, onClose }: EditPaperModalProps) {
               <input
                 value={venue}
                 onChange={(e) => setVenue(e.target.value)}
-                placeholder="例如：ICCAD '24 / 硕士学位论文"
+                placeholder="例如：NeurIPS '24 / 硕士学位论文"
                 className="w-full px-3 py-1.5 border border-rule rounded-[6px] bg-paper/40 text-ink"
               />
             </div>
@@ -132,7 +132,7 @@ export function EditPaperModal({ paper, onClose }: EditPaperModalProps) {
               <input
                 value={tagsText}
                 onChange={(e) => setTagsText(e.target.value)}
-                placeholder="例如：SPICE, PTA, GNN"
+                placeholder="例如：RAG, LLM, 综述"
                 className="w-full px-3 py-1.5 border border-rule rounded-[6px] bg-paper/40 text-ink"
               />
             </div>

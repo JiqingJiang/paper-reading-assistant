@@ -61,6 +61,12 @@ export function AppShell() {
     queryFn: api.listCollections,
   });
 
+  const { data: authConfig } = useQuery({
+    queryKey: ["auth-config"],
+    queryFn: api.getAuthConfig,
+    staleTime: Infinity,
+  });
+
   const createColMutation = useMutation({
     mutationFn: (name: string) => api.createCollection(name),
     onSuccess: (created) => {
@@ -363,8 +369,27 @@ export function AppShell() {
         label="拖动调整主导航侧边栏宽度（双击恢复默认）"
       />
 
-      <main className="flex-1 min-w-0 h-full overflow-y-auto">
-        <Outlet />
+      <main className="flex-1 min-w-0 h-full flex flex-col overflow-hidden">
+        {authConfig?.sandbox_mode && (
+          <div className="shrink-0 px-4 py-1.5 bg-amber-50/90 border-b border-amber-200/80 text-[12px] text-amber-900 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong>在线效果演示沙盒</strong>：仅用于功能体验，单账号最多上传{" "}
+              {authConfig.sandbox_max_papers_per_user ?? 5} 篇论文，自定义上传数据满{" "}
+              {authConfig.sandbox_retention_hours ?? 24} 小时自动清理（免 Key 可直接体验样例论文）。
+            </span>
+            <a
+              href="https://github.com/JiqingJiang/paper-reading-assistant"
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium underline underline-offset-2 text-amber-950 hover:text-accent shrink-0"
+            >
+              GitHub 本地一键部署 →
+            </a>
+          </div>
+        )}
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <Outlet />
+        </div>
       </main>
     </div>
   );

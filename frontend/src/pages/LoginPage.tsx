@@ -154,6 +154,22 @@ export function LoginPage() {
                   ? zhCN.auth.firstUserHint
                   : "欢迎回来，继续你的可溯源文献精读"}
               </p>
+              {authConfig?.sandbox_mode && (
+                <div className="mt-3 px-3 py-2 rounded-xl border border-amber-200/90 bg-amber-50/80 text-[11.5px] text-amber-900 leading-relaxed">
+                  <strong>在线效果演示沙盒</strong>：仅作功能体验，单账号上限{" "}
+                  {authConfig.sandbox_max_papers_per_user ?? 5} 篇论文，自定义上传数据满{" "}
+                  {authConfig.sandbox_retention_hours ?? 24} 小时自动清理。长期使用请前往{" "}
+                  <a
+                    href="https://github.com/JiqingJiang/paper-reading-assistant"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline underline-offset-2 font-medium text-amber-950"
+                  >
+                    GitHub 本地部署
+                  </a>
+                  。
+                </div>
+              )}
             </div>
 
             {error && (
@@ -180,7 +196,7 @@ export function LoginPage() {
                     required
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="例如：张明"
+                    placeholder="输入你的显示名称"
                     className="w-full px-3.5 py-2.5 border border-rule rounded-xl bg-paper/50 focus:bg-sheet text-ink text-sm placeholder:text-ink-2/60 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-all"
                   />
                 </div>

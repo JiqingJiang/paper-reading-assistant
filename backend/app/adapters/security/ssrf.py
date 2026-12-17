@@ -86,7 +86,9 @@ def validate_outbound_url(
 
     if resolve_dns:
         try:
-            infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80))
+            infos = socket.getaddrinfo(
+                host, parsed.port or (443 if parsed.scheme == "https" else 80)
+            )
         except OSError:
             # Let downstream HTTP client report network/DNS connectivity errors
             return cleaned

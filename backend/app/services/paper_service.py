@@ -97,6 +97,27 @@ class PaperService:
                 400,
             )
 
+        if self.settings.sandbox_mode and self.settings.sandbox_max_papers_per_user > 0:
+            existing_count = int(
+                self.db.scalar(
+                    select(func.count(PaperORM.id)).where(
+                        PaperORM.user_id == user_id,
+                        PaperORM.filename != "PaperLens_Verifiable_Reading_Demo.pdf",
+                    )
+                )
+                or 0
+            )
+            if existing_count + len(files) > self.settings.sandbox_max_papers_per_user:
+                raise AppError(
+                    "SANDBOX_PAPER_LIMIT",
+                    (
+                        f"当前为在线效果演示沙盒，每账号最多保留 "
+                        f"{self.settings.sandbox_max_papers_per_user} 篇自定义论文（当前已有 {existing_count} 篇）。"
+                        "请先删除旧论文后再上传，或前往 GitHub 本地部署无限制使用。"
+                    ),
+                    400,
+                )
+
         results: list[PaperUploadItemResult] = []
         for filename, content in files:
             safe_name = Path(filename or "untitled.pdf").name
@@ -284,19 +305,19 @@ class PaperService:
         """Generate a deterministic CC0 1.0 sample paper PDF for 3-minute onboarding."""
         doc = pymupdf.open()  # type: ignore[no-untyped-call]
         try:
-            p1 = doc.new_page(width=595, height=842)  # type: ignore[no-untyped-call]
-            p1.insert_text(  # type: ignore[no-untyped-call]
+            p1 = doc.new_page(width=595, height=842)
+            p1.insert_text(
                 (54, 62),
                 "Span-Verified Academic Reading with Structured Hybrid Retrieval",
                 fontsize=15,
             )
-            p1.insert_text(  # type: ignore[no-untyped-call]
+            p1.insert_text(
                 (54, 84),
                 "PaperLens Open Research Group (2026)  |  CC0 1.0 Built-in Demo Sample",
                 fontsize=9.5,
             )
-            p1.insert_textbox(  # type: ignore[no-untyped-call]
-                pymupdf.Rect(54, 108, 541, 215),
+            p1.insert_textbox(
+                pymupdf.Rect(54, 108, 541, 215),  # type: ignore[no-untyped-call]
                 "Abstract\n"
                 "Scientific question answering frequently suffers from ungrounded citations "
                 "where the answer sounds plausible but points to the wrong paragraph. "
@@ -307,8 +328,8 @@ class PaperService:
                 "achieves 94.5% exact span localization accuracy.",
                 fontsize=10,
             )
-            p1.insert_textbox(  # type: ignore[no-untyped-call]
-                pymupdf.Rect(54, 228, 541, 410),
+            p1.insert_textbox(
+                pymupdf.Rect(54, 228, 541, 410),  # type: ignore[no-untyped-call]
                 "1. Method: Structure-Aware Chunking and Span Verification\n"
                 "Unlike fixed-window text splitting, our parser preserves section hierarchies, "
                 "figure captions, three-line tables, and bibliographic reference items. "
@@ -319,8 +340,8 @@ class PaperService:
                 "and calibrated confidence score so readers can falsify any claim in one click.",
                 fontsize=10,
             )
-            p1.insert_textbox(  # type: ignore[no-untyped-call]
-                pymupdf.Rect(54, 424, 541, 610),
+            p1.insert_textbox(
+                pymupdf.Rect(54, 424, 541, 610),  # type: ignore[no-untyped-call]
                 "2. Experimental Results\n"
                 "Table 1: Retrieval and Citation Verification Comparison on ArXiv-Bench30.\n"
                 "Method                    | Recall@8 | Multi-Hop | Citation Prec | Locate Rate\n"
@@ -331,8 +352,8 @@ class PaperService:
                 "while average end-to-end verification overhead stayed below 180 ms.",
                 fontsize=9.5,
             )
-            p1.insert_textbox(  # type: ignore[no-untyped-call]
-                pymupdf.Rect(54, 622, 541, 790),
+            p1.insert_textbox(
+                pymupdf.Rect(54, 622, 541, 790),  # type: ignore[no-untyped-call]
                 "3. Limitations and Future Work\n"
                 "First, scanned PDFs without embedded text layers still require OCR before "
                 "exact span highlighting can succeed. Second, cross-paper contradiction "
@@ -354,7 +375,9 @@ class PaperService:
             "Table 1 中 SpanVerify 的 Recall@8 和定位成功率分别是多少？相比基线提升了多少？",
             "论文提到了哪两个主要局限性？",
         ]
-        highlight_hint = "点击回答中的 [1] 等带状态角标，左侧 PDF 将自动跳转到对应原文并以荧光笔高亮。"
+        highlight_hint = (
+            "点击回答中的 [1] 等带状态角标，左侧 PDF 将自动跳转到对应原文并以荧光笔高亮。"
+        )
 
         content = self._build_demo_sample_pdf()
         sha256 = hashlib.sha256(content).hexdigest()

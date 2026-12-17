@@ -247,7 +247,7 @@ class ChatService:
                     highlights=highlights,
                     match_level=match_level,
                     locate_status=locate_status,
-                    verdict_label=verdict_label,  # type: ignore[arg-type]
+                    verdict_label=verdict_label,
                     confidence=confidence,
                     aligned_quote=quote,
                     failure_reason=failure_reason,
@@ -517,8 +517,7 @@ class ChatService:
             active_methodology is not None
             and (
                 active_methodology.id in {"builtin:paper_reviewer", "builtin:multi_innovation_gap"}
-                or active_methodology.name
-                in {"潜在缺陷与遗漏审计", "找论文创新点（Research Gap）"}
+                or active_methodology.name in {"潜在缺陷与遗漏审计", "找论文创新点（Research Gap）"}
             )
         )
 

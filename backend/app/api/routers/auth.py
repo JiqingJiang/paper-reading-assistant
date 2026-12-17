@@ -34,7 +34,12 @@ def _set_refresh_cookie(response: Response, refresh_token: str, settings: Settin
 
 @router.get("/config", response_model=AuthConfigPublic)
 def auth_config(settings: Settings = Depends(get_app_settings)) -> AuthConfigPublic:
-    return AuthConfigPublic(registration_mode=settings.registration_mode)
+    return AuthConfigPublic(
+        registration_mode=settings.registration_mode,
+        sandbox_mode=settings.sandbox_mode,
+        sandbox_retention_hours=settings.sandbox_retention_hours,
+        sandbox_max_papers_per_user=settings.sandbox_max_papers_per_user,
+    )
 
 
 @router.post("/register", response_model=AuthTokenResponse, status_code=201)

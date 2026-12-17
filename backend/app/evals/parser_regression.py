@@ -77,7 +77,9 @@ def _build_two_column_pdf(path: Path) -> None:
 def _build_three_line_table_pdf(path: Path) -> None:
     doc = fitz.open()
     page = doc.new_page(width=595, height=842)
-    page.insert_text((56, 62), "Table 1: Verifiability Benchmark Results", fontsize=12, fontname="helv")
+    page.insert_text(
+        (56, 62), "Table 1: Verifiability Benchmark Results", fontsize=12, fontname="helv"
+    )
     # Classic academic three-line table (top rule, mid rule, bottom rule)
     page.draw_line((56, 78), (530, 78), width=1.2)
     rows = [
@@ -151,7 +153,12 @@ def _build_header_footer_pdf(path: Path) -> None:
     for pno in range(1, 4):
         page = doc.new_page(width=595, height=842)
         # Running header
-        page.insert_text((56, 28), "IEEE TRANSACTIONS ON VERIFIABLE READING, VOL. 12", fontsize=8, fontname="helv")
+        page.insert_text(
+            (56, 28),
+            "IEEE TRANSACTIONS ON VERIFIABLE READING, VOL. 12",
+            fontsize=8,
+            fontname="helv",
+        )
         # Body content
         page.insert_textbox(
             fitz.Rect(56, 90, 535, 320),
@@ -202,7 +209,10 @@ def _score_three_line_table(doc: ParsedDocument) -> ParserCaseResult:
         description="学术三线表表头与核心数值完整保留",
         passed=score >= 0.85,
         score=score,
-        diagnostics={"matched_tokens": hits, "missing": [t for t in expected_tokens if t not in hits]},
+        diagnostics={
+            "matched_tokens": hits,
+            "missing": [t for t in expected_tokens if t not in hits],
+        },
     )
 
 

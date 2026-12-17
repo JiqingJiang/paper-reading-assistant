@@ -56,7 +56,7 @@ export async function flushTelemetry(): Promise<void> {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+        "X-PaperLens-Token": token,
       },
       credentials: "include",
       keepalive: true,

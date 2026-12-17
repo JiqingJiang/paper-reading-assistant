@@ -381,9 +381,7 @@ class RetrievalPipeline:
         else:
             rr_results = [_rerank_one(queries[0])]
 
-        rr_scores = [
-            max(scores[i] for scores, _ in rr_results) for i in range(len(ordered_chunks))
-        ]
+        rr_scores = [max(scores[i] for scores, _ in rr_results) for i in range(len(ordered_chunks))]
         sources = {src for _, src in rr_results}
         rerank_source: RerankSource = (
             "api"

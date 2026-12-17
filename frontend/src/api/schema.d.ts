@@ -176,6 +176,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/papers/demo-sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Load Demo Sample */
+        post: operations["load_demo_sample_api_papers_demo_sample_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/papers/{paper_id}": {
         parameters: {
             query?: never;
@@ -507,6 +524,23 @@ export interface paths {
         head?: never;
         /** Update Methodology */
         patch: operations["update_methodology_api_methodologies__methodology_id__patch"];
+        trace?: never;
+    };
+    "/api/methodologies/restore-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Default Methodologies */
+        post: operations["restore_default_methodologies_api_methodologies_restore_defaults_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/llm-providers": {
@@ -1095,6 +1129,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/telemetry/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ingest Telemetry Events */
+        post: operations["ingest_telemetry_events_api_telemetry_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/flywheel/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Flywheel Overview */
+        get: operations["get_flywheel_overview_api_admin_flywheel_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/flywheel/harvest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Harvest Flywheel Badcases */
+        post: operations["harvest_flywheel_badcases_api_admin_flywheel_harvest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1113,6 +1198,21 @@ export interface components {
              * @enum {string}
              */
             registration_mode: "open" | "invite" | "closed";
+            /**
+             * Sandbox Mode
+             * @default false
+             */
+            sandbox_mode: boolean;
+            /**
+             * Sandbox Retention Hours
+             * @default 24
+             */
+            sandbox_retention_hours: number;
+            /**
+             * Sandbox Max Papers Per User
+             * @default 5
+             */
+            sandbox_max_papers_per_user: number;
         };
         /** AuthTokenResponse */
         AuthTokenResponse: {
@@ -1324,6 +1424,10 @@ export interface components {
         ChatSessionUpdateRequest: {
             /** Title */
             title?: string | null;
+            /** Scope Type */
+            scope_type?: ("paper" | "collection" | "custom" | "library" | "notes") | null;
+            /** Scope Ids */
+            scope_ids?: string[] | null;
             /** Settings */
             settings?: {
                 [key: string]: unknown;
@@ -1454,6 +1558,19 @@ export interface components {
              */
             updated_at: string;
         };
+        /** DemoSampleResponse */
+        DemoSampleResponse: {
+            paper: components["schemas"]["PaperSummary"];
+            /** Created */
+            created: boolean;
+            /** Sample Questions */
+            sample_questions?: string[];
+            /**
+             * Highlight Hint
+             * @default
+             */
+            highlight_hint: string;
+        };
         /** EvalRunCreateRequest */
         EvalRunCreateRequest: {
             /**
@@ -1488,6 +1605,10 @@ export interface components {
              * @default false
              */
             added_to_eval: boolean;
+            /** Citation Id */
+            citation_id?: number | null;
+            /** Error Category */
+            error_category?: ("wrong_span" | "unsupported_claim" | "unlocated" | "wrong_paper" | "other") | null;
         };
         /** FeedbackPublic */
         FeedbackPublic: {
@@ -1508,6 +1629,92 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** FlywheelCandidate */
+        FlywheelCandidate: {
+            /** Message Id */
+            message_id: string;
+            /** Session Id */
+            session_id: string;
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "high" | "medium" | "low";
+            /** Reasons */
+            reasons?: string[];
+            /**
+             * Query Preview
+             * @default
+             */
+            query_preview: string;
+            /** Verdicts Summary */
+            verdicts_summary?: {
+                [key: string]: unknown;
+            };
+            /** Feedback Rating */
+            feedback_rating?: string | null;
+            /**
+             * Already In Eval
+             * @default false
+             */
+            already_in_eval: boolean;
+            /**
+             * Created At
+             * @default
+             */
+            created_at: string;
+        };
+        /** FlywheelHarvestRequest */
+        FlywheelHarvestRequest: {
+            /** Message Ids */
+            message_ids?: string[];
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+        };
+        /** FlywheelHarvestResponse */
+        FlywheelHarvestResponse: {
+            /** Harvested Count */
+            harvested_count: number;
+            /**
+             * Dataset
+             * @default badcases
+             */
+            dataset: string;
+            /** Item Ids */
+            item_ids?: string[];
+        };
+        /** FlywheelOverviewResponse */
+        FlywheelOverviewResponse: {
+            /** Window Days */
+            window_days: number;
+            /** Total Qa Messages */
+            total_qa_messages: number;
+            /** Total Telemetry Events */
+            total_telemetry_events: number;
+            /** Event Counts */
+            event_counts?: {
+                [key: string]: number;
+            };
+            /** Implicit Positive Rate */
+            implicit_positive_rate: number;
+            /** Citation Click Rate */
+            citation_click_rate: number;
+            /** Citation Locate Rate */
+            citation_locate_rate: number;
+            /** Citation Error Rate */
+            citation_error_rate: number;
+            /** Onboarding Completion Rate */
+            onboarding_completion_rate: number;
+            /** Budget Hit Rate */
+            budget_hit_rate: number;
+            /** Pending Badcase Count */
+            pending_badcase_count: number;
+            /** Badcase Candidates */
+            badcase_candidates?: components["schemas"]["FlywheelCandidate"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2323,6 +2530,36 @@ export interface components {
             page: number;
             bbox: components["schemas"]["BBox"];
         };
+        /** TelemetryBatchRequest */
+        TelemetryBatchRequest: {
+            /** Events */
+            events?: components["schemas"]["TelemetryEventIn"][];
+        };
+        /** TelemetryBatchResponse */
+        TelemetryBatchResponse: {
+            /** Accepted */
+            accepted: number;
+        };
+        /** TelemetryEventIn */
+        TelemetryEventIn: {
+            /**
+             * Event Type
+             * @enum {string}
+             */
+            event_type: "citation_click" | "citation_flag_error" | "answer_copy" | "answer_save_note" | "answer_regenerate" | "refusal_override" | "trace_expanded" | "onboarding_sample_loaded" | "onboarding_first_citation_jump";
+            /** Paper Id */
+            paper_id?: string | null;
+            /** Session Id */
+            session_id?: string | null;
+            /** Message Id */
+            message_id?: string | null;
+            /** Citation Id */
+            citation_id?: number | null;
+            /** Meta */
+            meta?: {
+                [key: string]: unknown;
+            };
+        };
         /** UserPublic */
         UserPublic: {
             /** Id */
@@ -2542,7 +2779,9 @@ export interface operations {
     logout_api_auth_logout_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2555,12 +2794,23 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     me_api_auth_me_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2575,12 +2825,23 @@ export interface operations {
                     "application/json": components["schemas"]["UserPublic"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     list_invites_api_admin_invites_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2595,12 +2856,23 @@ export interface operations {
                     "application/json": components["schemas"]["InviteCodePublic"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     create_invite_api_admin_invites_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2643,7 +2915,9 @@ export interface operations {
                 page?: number;
                 page_size?: number;
             };
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2672,7 +2946,9 @@ export interface operations {
     upload_papers_api_papers_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2702,10 +2978,43 @@ export interface operations {
             };
         };
     };
+    load_demo_sample_api_papers_demo_sample_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoSampleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_paper_api_papers__paper_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 paper_id: string;
             };
@@ -2736,7 +3045,9 @@ export interface operations {
     delete_paper_api_papers__paper_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 paper_id: string;
             };
@@ -2765,7 +3076,9 @@ export interface operations {
     update_paper_api_papers__paper_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 paper_id: string;
             };
@@ -2800,7 +3113,9 @@ export interface operations {
     get_paper_status_api_papers__paper_id__status_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 paper_id: string;
             };
@@ -2831,7 +3146,9 @@ export interface operations {
     reparse_paper_api_papers__paper_id__reparse_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 paper_id: string;
             };
@@ -2866,7 +3183,9 @@ export interface operations {
     get_paper_file_api_papers__paper_id__file_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 paper_id: string;
             };
@@ -2900,7 +3219,9 @@ export interface operations {
                 /** @description Comma-separated 0-based page indices */
                 pages?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 paper_id: string;
             };
@@ -2931,7 +3252,9 @@ export interface operations {
     get_paper_quality_api_papers__paper_id__quality_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 paper_id: string;
             };
@@ -2962,7 +3285,9 @@ export interface operations {
     get_paper_page_image_api_papers__paper_id__pages__page_index__image_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 paper_id: string;
                 page_index: number;
@@ -2994,7 +3319,9 @@ export interface operations {
     get_paper_block_image_api_papers__paper_id__blocks__block_id__image_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 paper_id: string;
                 block_id: string;
@@ -3026,7 +3353,9 @@ export interface operations {
     list_collections_api_collections_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3041,12 +3370,23 @@ export interface operations {
                     "application/json": components["schemas"]["CollectionPublic"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     create_collection_api_collections_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3079,7 +3419,9 @@ export interface operations {
     get_collection_api_collections__collection_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 collection_id: string;
             };
@@ -3110,7 +3452,9 @@ export interface operations {
     delete_collection_api_collections__collection_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 collection_id: string;
             };
@@ -3139,7 +3483,9 @@ export interface operations {
     update_collection_api_collections__collection_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 collection_id: string;
             };
@@ -3174,7 +3520,9 @@ export interface operations {
     add_papers_to_collection_api_collections__collection_id__papers_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 collection_id: string;
             };
@@ -3209,7 +3557,9 @@ export interface operations {
     remove_paper_from_collection_api_collections__collection_id__papers__paper_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 collection_id: string;
                 paper_id: string;
@@ -3239,7 +3589,9 @@ export interface operations {
     list_sessions_api_chat_sessions_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3254,12 +3606,23 @@ export interface operations {
                     "application/json": components["schemas"]["ChatSessionPublic"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     create_session_api_chat_sessions_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3292,7 +3655,9 @@ export interface operations {
     delete_session_api_chat_sessions__session_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -3321,7 +3686,9 @@ export interface operations {
     update_session_api_chat_sessions__session_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -3356,7 +3723,9 @@ export interface operations {
     refresh_session_memory_api_chat_sessions__session_id__memory_refresh_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -3387,7 +3756,9 @@ export interface operations {
     list_messages_api_chat_sessions__session_id__messages_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -3418,7 +3789,9 @@ export interface operations {
     send_message_sse_api_chat_sessions__session_id__messages_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -3453,7 +3826,9 @@ export interface operations {
     submit_feedback_api_chat_messages__message_id__feedback_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 message_id: string;
             };
@@ -3490,7 +3865,9 @@ export interface operations {
             query?: {
                 scope?: string;
             };
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3519,7 +3896,9 @@ export interface operations {
     create_methodology_api_methodologies_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3552,7 +3931,9 @@ export interface operations {
     delete_methodology_api_methodologies__methodology_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 methodology_id: string;
             };
@@ -3581,7 +3962,9 @@ export interface operations {
     update_methodology_api_methodologies__methodology_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 methodology_id: string;
             };
@@ -3613,10 +3996,43 @@ export interface operations {
             };
         };
     };
+    restore_default_methodologies_api_methodologies_restore_defaults_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MethodologyPublic"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_llm_providers_api_llm_providers_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3631,12 +4047,23 @@ export interface operations {
                     "application/json": components["schemas"]["LLMProviderPublic"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     create_llm_provider_api_llm_providers_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3669,7 +4096,9 @@ export interface operations {
     discover_llm_models_api_llm_providers_discover_models_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3702,7 +4131,9 @@ export interface operations {
     delete_llm_provider_api_llm_providers__provider_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 provider_id: string;
             };
@@ -3731,7 +4162,9 @@ export interface operations {
     update_llm_provider_api_llm_providers__provider_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 provider_id: string;
             };
@@ -3766,7 +4199,9 @@ export interface operations {
     set_default_llm_provider_api_llm_providers__provider_id__default_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 provider_id: string;
             };
@@ -3797,7 +4232,9 @@ export interface operations {
     test_llm_provider_api_llm_providers__provider_id__test_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 provider_id: string;
             };
@@ -3832,7 +4269,9 @@ export interface operations {
     get_paper_card_api_papers__paper_id__card_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 paper_id: string;
             };
@@ -3863,7 +4302,9 @@ export interface operations {
     regenerate_paper_card_api_papers__paper_id__card_regenerate_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 paper_id: string;
             };
@@ -3894,7 +4335,9 @@ export interface operations {
     import_paper_api_papers_import_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3927,7 +4370,9 @@ export interface operations {
     quick_ask_api_chat_quick_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3960,7 +4405,9 @@ export interface operations {
     list_compares_api_compare_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3975,12 +4422,23 @@ export interface operations {
                     "application/json": components["schemas"]["CompareTablePublic"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     create_compare_api_compare_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4013,7 +4471,9 @@ export interface operations {
     get_compare_api_compare__compare_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 compare_id: string;
             };
@@ -4044,7 +4504,9 @@ export interface operations {
     update_compare_cell_api_compare__compare_id__cells_patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 compare_id: string;
             };
@@ -4079,7 +4541,9 @@ export interface operations {
     regenerate_compare_cell_api_compare__compare_id__cells_regenerate_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 compare_id: string;
             };
@@ -4116,7 +4580,9 @@ export interface operations {
             query?: {
                 format?: string;
             };
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 compare_id: string;
             };
@@ -4147,7 +4613,9 @@ export interface operations {
     list_reviews_api_reviews_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4162,12 +4630,23 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewDraftPublic"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     create_review_api_reviews_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4200,7 +4679,9 @@ export interface operations {
     get_review_api_reviews__review_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 review_id: string;
             };
@@ -4231,7 +4712,9 @@ export interface operations {
     update_review_outline_api_reviews__review_id__outline_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 review_id: string;
             };
@@ -4266,7 +4749,9 @@ export interface operations {
     generate_review_draft_api_reviews__review_id__draft_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 review_id: string;
             };
@@ -4300,7 +4785,9 @@ export interface operations {
                 format?: string;
                 style?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 review_id: string;
             };
@@ -4335,7 +4822,9 @@ export interface operations {
                 collection_id?: string | null;
                 q?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4364,7 +4853,9 @@ export interface operations {
     create_note_api_notes_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4397,7 +4888,9 @@ export interface operations {
     delete_note_api_notes__note_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 note_id: string;
             };
@@ -4426,7 +4919,9 @@ export interface operations {
     update_note_api_notes__note_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 note_id: string;
             };
@@ -4463,7 +4958,9 @@ export interface operations {
             query?: {
                 paper_id?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4492,7 +4989,9 @@ export interface operations {
     list_users_api_admin_users_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4507,12 +5006,23 @@ export interface operations {
                     "application/json": components["schemas"]["UserPublic"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     update_user_api_admin_users__user_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 user_id: string;
             };
@@ -4547,7 +5057,9 @@ export interface operations {
     get_usage_api_admin_usage_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4564,12 +5076,23 @@ export interface operations {
                     }[];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     get_model_settings_api_admin_model_settings_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4586,12 +5109,23 @@ export interface operations {
                     };
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     put_model_settings_api_admin_model_settings_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4628,7 +5162,9 @@ export interface operations {
     test_model_settings_api_admin_model_settings_test_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4667,7 +5203,9 @@ export interface operations {
                 route?: string | null;
                 status?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4698,7 +5236,9 @@ export interface operations {
     get_trace_api_admin_traces__message_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 message_id: string;
             };
@@ -4731,7 +5271,9 @@ export interface operations {
     get_trace_detail_api_admin_traces__message_id__detail_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 message_id: string;
             };
@@ -4764,7 +5306,9 @@ export interface operations {
     promote_trace_to_eval_api_admin_traces__message_id__promote_to_eval_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 message_id: string;
             };
@@ -4801,7 +5345,9 @@ export interface operations {
     list_eval_datasets_api_evals_datasets_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4816,6 +5362,15 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4823,7 +5378,9 @@ export interface operations {
     list_eval_runs_api_evals_runs_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4840,12 +5397,23 @@ export interface operations {
                     }[];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     create_eval_run_api_evals_runs_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4880,7 +5448,9 @@ export interface operations {
     list_eval_run_items_api_evals_runs__run_id__items_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
             path: {
                 run_id: string;
             };
@@ -4897,6 +5467,109 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ingest_telemetry_events_api_telemetry_events_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TelemetryBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelemetryBatchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_flywheel_overview_api_admin_flywheel_overview_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlywheelOverviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    harvest_flywheel_badcases_api_admin_flywheel_harvest_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-PaperLens-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlywheelHarvestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlywheelHarvestResponse"];
                 };
             };
             /** @description Validation Error */

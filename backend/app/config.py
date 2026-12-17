@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     secret_key: str = "change-me-to-a-random-32-byte-string"
     database_url: str = "sqlite:///./data/app.db"
     data_dir: Path = Path("./data")
+    frontend_dist_dir: Path | None = None
     registration_mode: Literal["open", "invite", "closed"] = "open"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
@@ -105,6 +106,11 @@ class Settings(BaseSettings):
     # 配额
     default_daily_qa_quota: int = Field(default=200, ge=1)
     default_daily_parse_pages_quota: int = Field(default=500, ge=1)
+
+    # 在线演示沙盒护栏（本地开发默认关闭，云端演示容器按需开启）
+    sandbox_mode: bool = False
+    sandbox_retention_hours: int = Field(default=24, ge=0)
+    sandbox_max_papers_per_user: int = Field(default=5, ge=0)
 
     @property
     def max_upload_bytes(self) -> int:

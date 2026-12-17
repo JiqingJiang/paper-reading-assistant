@@ -41,17 +41,17 @@ def test_needs_query_rewrite_gating() -> None:
     assert needs_query_rewrite("它的收敛速度如何？", has_history=True) is True
     assert needs_query_rewrite("第一篇论文的实验数据集是什么？", has_history=True) is True
     assert needs_query_rewrite("展开说说", has_history=True) is True
-    long_standalone = "请详细分析 Soda-PTA 论文中伪伴随优化算法在大型模拟电路直流工作点求解中的收敛性保证与时间复杂度分析"
+    long_standalone = "请详细分析 FlashAttention 论文中分块注意力算法在长序列 Transformer 训练中的显存复杂度与吞吐优化分析"
     assert needs_query_rewrite(long_standalone, has_history=True) is False
 
 
 def test_compact_message_preserves_headings_and_caps_length() -> None:
     long_reply = (
         "### 1. 真问题\n"
-        + ("模拟电路直流分析在大规模网表下收敛困难。" * 40)
+        + ("标准注意力机制在长序列场景下显存占用呈二次增长。" * 40)
         + "\n### 2. 核心方法\n"
-        + ("提出伪伴随优化自动调节伪元件参数。" * 40)
-        + "\n### 3. 局限\n对极端非线性电路仍需更多步长。"
+        + ("提出分块在线 Softmax 策略以减少显存读写开销。" * 40)
+        + "\n### 3. 局限\n在极短序列场景下硬件并行收益相对有限。"
     )
     compacted = compact_message_for_history(long_reply, max_tokens=200)
     assert len(compacted) < len(long_reply)
@@ -70,14 +70,16 @@ def test_prepare_session_context_rolls_summary_incrementally() -> None:
         settings={},
     )
     msgs = [
-        _make_msg(i, "user" if i % 2 == 0 else "assistant", f"第 {i} 条关于 Soda-PTA 的讨论内容。")
+        _make_msg(
+            i, "user" if i % 2 == 0 else "assistant", f"第 {i} 条关于 FlashAttention 的讨论内容。"
+        )
         for i in range(10)
     ]
-    fake_llm = _FakeLLM("摘要：双方讨论了 Soda-PTA 的伪伴随优化方法与 DC 收敛性。")
+    fake_llm = _FakeLLM("摘要：双方讨论了 FlashAttention 的分块注意力方法与显存优化。")
 
     summary, recent, mutated = prepare_session_context(sess, msgs, fake_llm, keep_recent=6)
     assert mutated is True
-    assert "Soda-PTA" in summary
+    assert "FlashAttention" in summary
     assert len(recent) == 6
     assert sess.settings["summarized_until_msg_id"] == "msg-3"
     assert len(fake_llm.calls) == 1
@@ -91,18 +93,21 @@ def test_prepare_session_context_rolls_summary_incrementally() -> None:
 
 
 def test_rewrite_followup_query_uses_summary_and_recent_history() -> None:
-    fake_llm = _FakeLLM("Soda-PTA 的伪伴随优化方法如何提升大型电路的收敛速度？")
+    fake_llm = _FakeLLM("FlashAttention 的分块注意力方法如何降低长序列显存占用？")
     rewritten = rewrite_followup_query(
-        "它怎么提升收敛速度的？",
+        "它怎么降低显存占用的？",
         recent_history=[
             {"role": "user", "content": "这篇论文核心方法是什么？"},
-            {"role": "assistant", "content": "### 核心方法\n提出了 Soda-PTA 伪伴随优化方法。"},
+            {
+                "role": "assistant",
+                "content": "### 核心方法\n提出了 FlashAttention 分块注意力方法。",
+            },
         ],
-        rolling_summary="已讨论模拟电路 DC 分析问题。",
+        rolling_summary="已讨论长序列 Transformer 显存瓶颈问题。",
         llm=fake_llm,
     )
-    assert "Soda-PTA" in rewritten
+    assert "FlashAttention" in rewritten
     assert len(fake_llm.calls) == 1
     sent_prompt = fake_llm.calls[0][1]["content"]
-    assert "已讨论模拟电路 DC 分析问题" in sent_prompt
-    assert "伪伴随优化" in sent_prompt
+    assert "已讨论长序列 Transformer 显存瓶颈问题" in sent_prompt
+    assert "分块注意力" in sent_prompt
